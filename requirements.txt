@@ -1,0 +1,1 @@
+anthropic>=2.3,<3   # only for the chat with a Claude key; Gemini needs nothing installed

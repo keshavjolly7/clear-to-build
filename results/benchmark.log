@@ -1,0 +1,58 @@
+  tuning  ('agent', 1.0)             $350 a week
+  tuning  ('agent', 1.5)             $353 a week
+  tuning  ('agent', 1.25)            $375 a week
+  tuning  ('agent', 2.0)             $399 a week
+  tuning  ('agent', 3.0)             $453 a week
+  tuning  ('careful', 10, True, 2.5) $483 a week
+  tuning  ('careful', 15, True, 2.5) $483 a week
+  tuning  ('careful', 12, True, 2.5) $489 a week
+  tuning  ('careful', 20, True, 2.5) $491 a week
+  tuning  ('rush', 20, True)         $491 a week
+  tuning  ('rush', 15, True)         $494 a week
+  tuning  ('rush', 10, True)         $497 a week
+  tuning  ('rush', 12, True)         $501 a week
+  tuning  ('careful', 8, True, 2.5)  $509 a week
+  tuning  ('rush', 8, True)          $531 a week
+  tuning  ('careful', 12, True, 1.5) $537 a week
+  tuning  ('careful', 15, True, 1.5) $538 a week
+  tuning  ('careful', 20, True, 1.5) $539 a week
+  tuning  ('careful', 10, True, 1.5) $550 a week
+  tuning  ('careful', 8, True, 1.5)  $582 a week
+  tuning  ('careful', 6, True, 2.5)  $585 a week
+  tuning  ('rush', 6, True)          $598 a week
+  tuning  ('careful', 6, True, 1.5)  $652 a week
+  tuning  ('careful', 12, True, 1.0) $659 a week
+  tuning  ('careful', 15, True, 1.0) $670 a week
+  tuning  ('careful', 20, True, 1.0) $672 a week
+  tuning  ('careful', 10, True, 1.0) $676 a week
+  tuning  ('careful', 8, True, 1.0)  $696 a week
+  tuning  ('rush', 4, True)          $734 a week
+  tuning  ('careful', 6, True, 1.0)  $761 a week
+  tuning  ('rush', 10, False)        $806 a week
+  tuning  ('rush', 15, False)        $838 a week
+  tuning  ('rush', 20, False)        $843 a week
+  tuning  ('rush', 12, False)        $883 a week
+  tuning  ('rush', 8, False)         $894 a week
+  tuning  ('careful', 15, True, 0.5) $923 a week
+  tuning  ('careful', 20, True, 0.5) $925 a week
+  tuning  ('careful', 12, True, 0.5) $929 a week
+  tuning  ('careful', 10, True, 0.5) $941 a week
+  tuning  ('careful', 8, True, 0.5)  $951 a week
+  tuning  ('rush', 6, False)         $957 a week
+  tuning  ('careful', 6, True, 0.5)  $984 a week
+  tuning  ('rush', 4, False)         $1,013 a week
+  tuning  ('rush', 2, True)          $1,086 a week
+  tuning  ('rush', 2, False)         $1,159 a week
+  tuning  ('wait', True)             $1,650 a week
+  tuning  ('wait', False)            $1,781 a week
+chosen: {'wait': ('wait', True), 'rush': ('rush', 20, True), 'careful': ('careful', 10, True, 2.5), 'agent': ('agent', 1.0)}
+Typical                    wait $1,658 71.1% rush $632 89.8% careful $665 87.2% agent $416 91.1% | vs rush 34%, vs careful 37%, cheaper than careful in 84%
+  fixed_order: $483, saves 24% vs rush
+  next_day: $463, saves 27% vs rush
+Reliable suppliers         wait $1,066 79.7% rush $449 92.1% careful $457 90.7% agent $308 92.8% | vs rush 31%, vs careful 33%, cheaper than careful in 80%
+Unreliable suppliers       wait $2,238 64.2% rush $786 87.9% careful $835 83.9% agent $510 90.0% | vs rush 35%, vs careful 39%, cheaper than careful in 89%
+Lean stock                 wait $2,942 53.7% rush $958 86.0% careful $996 81.6% agent $650 86.6% | vs rush 32%, vs careful 35%, cheaper than careful in 88%
+Late delivery costs half   wait $829 71.1% rush $450 89.8% careful $455 84.0% agent $302 87.3% | vs rush 33%, vs careful 34%, cheaper than careful in 84%
+Rushing costs double       wait $1,658 71.1% rush $901 89.8% careful $909 84.0% agent $590 87.9% | vs rush 35%, vs careful 35%, cheaper than careful in 86%
+Assembly nearly full       wait $2,965 56.9% rush $1,563 74.8% careful $1,687 71.2% agent $1,000 80.1% | vs rush 36%, vs careful 41%, cheaper than careful in 93%
+wrote results/results.json in 186s
