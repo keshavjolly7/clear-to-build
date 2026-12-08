@@ -14,7 +14,7 @@ from .plant import Config, Plant
 
 WARMUP, DAYS = 60, 120            # 60 days to fill the plant, then 24 working weeks measured
 TUNE = range(1000, 1040)          # settings are chosen here
-TEST = range(5000, 5200)          # and reported here: these plants are never used for tuning
+TEST = range(8000, 8200)          # and reported here: these plants were not used for anything before this test
 
 SCENARIOS = {
     "Typical": {},
@@ -22,6 +22,7 @@ SCENARIOS = {
     "Unreliable suppliers": {"slip_scale": 1.5},
     "Lean stock": {"safety_days": 4.0},
     "Late delivery costs half": {"late_rates": (0.005, 0.01, 0.02)},
+    "Late delivery costs a tenth": {"late_rates": (0.001, 0.002, 0.004)},
     "Rushing costs double": {"rush_fixed": 300.0, "rush_share": 0.16, "spot_fixed": 150.0, "spot_premium": 0.80},
     "Assembly nearly full": {"hours_per_day": 24.5},
 }
@@ -30,7 +31,8 @@ SCENARIOS = {
 def make(policy):
     name, *args = policy
     return {"agent": lambda m=1.5: agent_policy(Settings(margin=m)), "fixed_order": lambda m: agent_policy(Settings(margin=m, resequence=False)),
-            "next_day": lambda m: agent_policy(Settings(margin=m), approval_days=1), "wait": wait_policy, "rush": rush_policy, "careful": rush_policy}[name](*args)
+            "next_day": lambda m: agent_policy(Settings(margin=m), approval_days=1), "wait": wait_policy, "rush": rush_policy, "careful": rush_policy,
+            "trusting": lambda w: rush_policy(w, trusting=True)}[name](*args)
 
 
 def run(job):
@@ -50,7 +52,7 @@ def run(job):
     open_late = [o for o in plant.orders if WARMUP <= o.due < WARMUP + DAYS - 1]
     c = {k: (plant.cost[k] - cost0[k]) / weeks for k in plant.cost}
     return {"total": sum(c.values()), **c, "on_time": sum(o.finished <= o.due for o in done) / max(1, len(done) + len(open_late)),
-            "actions": (plant.actions - acts0) / weeks, "lines": lines / weeks, "seconds": spent / DAYS}
+            "sales": sum(o.value for o in plant.shipped if o.finished >= WARMUP) / weeks, "actions": (plant.actions - acts0) / weeks, "lines": lines / weeks, "seconds": spent / DAYS}
 
 
 def summarise(rows):
@@ -71,48 +73,53 @@ def sweep(pool, policies, seeds, cfg):
     return {p: res[i * n:(i + 1) * n] for i, p in enumerate(policies)}
 
 
-def tune(pool):
-    """Give the usual practice and the agent the same chance to be set up well, on plants not used for the result."""
-    rush = [("rush", w, r) for w in (2, 4, 6, 8, 10, 12, 15, 20) for r in (True, False)]
-    wait = [("wait", r) for r in (True, False)]
-    careful = [("careful", w, True, k) for w in (6, 8, 10, 12, 15, 20) for k in (0.5, 1.0, 1.5, 2.5)]
-    agent = [("agent", m) for m in (1.0, 1.25, 1.5, 2.0, 3.0)]
-    res = {p: summarise(v)["total"] for p, v in sweep(pool, rush + wait + careful + agent, TUNE, {}).items()}
-    pick = lambda group: min(group, key=res.get)
-    return {"wait": pick(wait), "rush": pick(rush), "careful": pick(careful), "agent": pick(agent)}, res
+WINDOWS, CHECKS, FIRST = (4, 7, 10, 15, 20, 30), (0.5, 1.0, 2.0, 4.0), ("due", "urgent")
+USUAL = {                         # three ways planners work without the agent, each with the setups it may choose from
+    "wait": [("wait", r) for r in (True, False)],
+    "rush": [("rush", w, None, f) for w in WINDOWS for f in FIRST],
+    "careful": [("careful", w, c, f) for w in WINDOWS for c in CHECKS for f in FIRST],
+}
+AGENT = [("agent", m) for m in (1.0, 1.25, 1.5, 2.0, 3.0)]
+TRUSTING = [("trusting", w) for w in WINDOWS]
+
+
+def best(pool, groups, cfg):
+    """The cheapest setup in each group, chosen on the tuning plants."""
+    res = {p: summarise(v)["total"] for p, v in sweep(pool, [p for g in groups.values() for p in g], TUNE, cfg).items()}
+    return {k: min(g, key=res.get) for k, g in groups.items()}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--tune-only", action="store_true")
     ap.add_argument("--out", default=str(pathlib.Path(__file__).parent.parent / "results" / "results.json"))
     a = ap.parse_args()
     t0 = time.time()
     with ProcessPoolExecutor() as pool:
-        chosen, scores = tune(pool)
-        for p, v in sorted(scores.items(), key=lambda x: x[1]):
-            print(f"  tuning  {str(p):26} ${v:,.0f} a week")
-        print("chosen:", chosen)
-        if a.tune_only:
-            return
-        out = {"chosen": {k: list(v) for k, v in chosen.items()}, "plants": len(TEST), "weeks": DAYS // 5, "scenarios": {}}
+        tuned = best(pool, {"agent": AGENT, "trusting": TRUSTING}, {})
+        agent, m = tuned["agent"], tuned["agent"][1]
+        print("chosen on the typical plant and kept for every situation:", agent)
+        out = {"plants": len(TEST), "weeks": DAYS // 5, "scenarios": {}}
         for name, cfg in SCENARIOS.items():
+            # the usual ways are set up again for each situation, as a planner there would do. The agent is not.
+            chosen = {**best(pool, USUAL, cfg), "agent": agent}
             res = sweep(pool, list(chosen.values()), TEST, cfg)
             rows = {k: res[p] for k, p in chosen.items()}
-            out["scenarios"][name] = {**{k: summarise(v) for k, v in rows.items()},
-                                      "vs_careful": compare(rows["careful"], rows["agent"]), "vs_rush": compare(rows["rush"], rows["agent"]), "vs_wait": compare(rows["wait"], rows["agent"])}
-            r = out["scenarios"][name]
-            print(f"{name:26}", *(f"{k} ${r[k]['total']:,.0f} {r[k]['on_time']:.1%}" for k in chosen), f"| vs rush {r['vs_rush']['share']:.0%}, vs careful {r['vs_careful']['share']:.0%}, cheaper than careful in {r['vs_careful']['wins']:.0%}")
+            r = {k: summarise(v) for k, v in rows.items()}
+            usual = min(USUAL, key=lambda k: r[k]["total"])          # the agent is measured against the cheapest of the three
+            r.update(chosen={k: list(v) for k, v in chosen.items()}, usual=usual, vs_usual=compare(rows[usual], rows["agent"]))
+            out["scenarios"][name] = r
+            print(f"{name:28}", *(f"{k} ${r[k]['total']:,.0f} {r[k]['on_time']:.1%}" for k in chosen),
+                  f"| vs {usual} {chosen[usual][1:]}: {r['vs_usual']['share']:.0%} less, cheaper in {r['vs_usual']['wins']:.1%}", flush=True)
             if name == "Typical":
-                m = chosen["agent"][1]
-                extra = sweep(pool, [("fixed_order", m), ("next_day", m)], TEST, cfg)
+                extra = sweep(pool, [("fixed_order", m), ("next_day", m), tuned["trusting"]], TEST, cfg)
                 for (kind, _), v in extra.items():
-                    out[kind] = {**summarise(v), "vs_careful": compare(rows["careful"], v), "vs_rush": compare(rows["rush"], v)}
-                    print(f"  {kind}: ${out[kind]['total']:,.0f}, saves {out[kind]['vs_rush']['share']:.0%} vs rush")
-                out["per_plant"] = {k: [round(x["total"]) for x in v] for k, v in rows.items()}
+                    out[kind] = summarise(v)
+                    print(f"  {kind}: ${out[kind]['total']:,.0f}", flush=True)
+                out["trusting"]["agent_saves"] = compare(extra[tuned["trusting"]], rows["agent"])["share"]
+                out["per_plant"] = {"usual": [round(x["total"]) for x in rows[usual]], "agent": [round(x["total"]) for x in rows["agent"]]}
     pathlib.Path(a.out).parent.mkdir(exist_ok=True)
     pathlib.Path(a.out).write_text(json.dumps(out, indent=1))
-    print(f"wrote {a.out} in {time.time() - t0:.0f}s")
+    print(f"wrote {pathlib.Path(a.out).name} in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

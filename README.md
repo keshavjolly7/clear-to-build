@@ -2,13 +2,13 @@
 
 An agent that decides what to do when parts are late: which customer orders to build first, which rush fees are worth paying, and which late deliveries to accept.
 
-**In simulation, part shortages cost 34% less than with usual practice** ($416 a week against $632), and on-time orders went from 89.8% to 91.1%. That is the average over 200 simulated plants, each run for 24 weeks.
+**In a simulated plant with assumed costs, part shortages cost 26% less than with usual practice.** That is $395 a week against $534, so it saves $139 a week in a plant that sells about $56,000 a week. The trade-off is on-time delivery: 91.3% of orders, against 92.4%. These are averages over 200 simulated plants, each run for 24 weeks.
 
-> The plant is simulated. Its prices, lead times and supplier delays are assumptions, not a company's records.
+> The plant is simulated. Its prices, lead times, late charges and supplier delays are assumptions, not a company's records.
 
 **[Try the demo in your browser](https://keshavjolly7.github.io/clear-to-build/)**. It replays a recorded run, with nothing to install.
 
-![The app on a morning with three decisions to approve](docs/today.png)
+![The app on a morning with two decisions to approve](docs/today.png)
 
 ## The problem
 
@@ -38,7 +38,7 @@ The app opens at http://127.0.0.1:8790 and is only reachable from your own compu
 
 ### Turn on the chat (optional)
 
-The chat answers questions such as "what if we rush PO-1072?". It works with a Gemini or a Claude API key. The decisions and the results don't use it.
+The chat answers questions such as "what if we rush PO-1036?". It works with a Gemini or a Claude API key. The decisions and the results don't use it.
 
 1. Get a key. Google offers free use of Gemini up to a limit: https://aistudio.google.com/apikey
 2. Copy `.env.example` to `.env`, paste the key after `GEMINI_API_KEY=`, and save.
@@ -52,38 +52,42 @@ The AI picks what to look up. Every figure comes from the planning code, and the
 
 ## Results
 
-![Cost per week in seven situations, usual practice against the agent](docs/results.png)
+![Cost per week in eight situations, usual practice against the agent](docs/results.png)
 
 Cost per week: late charges plus rush and distributor fees.
 
-| Situation | Wait for parts | Rush whatever is short | Rush only when it looks worth it | Agent | Agent vs rushing |
-|---|---|---|---|---|---|
-| Typical | $1,658 | $632 | $665 | **$416** | 34% less |
-| Reliable suppliers | $1,066 | $449 | $457 | **$308** | 31% less |
-| Unreliable suppliers | $2,238 | $786 | $835 | **$510** | 35% less |
-| Lean stock | $2,942 | $958 | $996 | **$650** | 32% less |
-| Late delivery costs half | $829 | $450 | $455 | **$302** | 33% less |
-| Rushing costs double | $1,658 | $901 | $909 | **$590** | 35% less |
-| Assembly nearly full | $2,965 | $1,563 | $1,687 | **$1,000** | 36% less |
+| Situation | Wait for parts | Rush whatever is short | Rush only when it looks worth it | Agent | Agent vs the cheapest other way | On time: cheapest other way | On time: agent |
+|---|---|---|---|---|---|---|---|
+| Typical | $1,633 | $534 | $554 | **$395** | 26% less | 92.4% | 91.3% |
+| Reliable suppliers | $1,031 | $400 | $419 | **$298** | 26% less | 93.8% | 92.6% |
+| Unreliable suppliers | $2,211 | $659 | $675 | **$484** | 27% less | 91.4% | 89.6% |
+| Lean stock | $2,900 | $882 | $907 | **$647** | 27% less | 88.6% | 86.2% |
+| Late delivery costs half | $816 | $414 | $408 | **$287** | 30% less | 88.8% | 87.2% |
+| Late delivery costs a tenth | $163 | $304 | $131 | **$100** | 24% less | 74.1% | 78.6% |
+| Rushing costs double | $1,633 | $828 | $816 | **$560** | 31% less | 88.8% | 88.0% |
+| Assembly nearly full | $2,805 | $1,235 | $1,279 | **$929** | 25% less | 78.0% | 80.7% |
 
-"Usual practice" means rushing whatever is short, because it was the cheapest of the three usual ways in the final test.
+"Usual practice" means the cheapest of the three other ways in each situation.
 
 **Limits**
 
-- The agent cost less in 84.5% of the typical plants, not all of them. The average saving was $216 a week (95% range $177 to $255).
-- When lateness is cheap or rushing is expensive, it ships fewer orders on time than rushing does. It accepts a late order when the fix costs more.
-- If approval takes a day, the cost rises from $416 to $463 a week.
-- Without changing the build order, the cost is $483 a week.
+- The agent cost less in 77.5% of the typical plants, not all of them. The average saving was $139 a week (95% range $104 to $173).
+- It shipped fewer orders on time than usual practice in 6 of the 8 situations. It accepts a late order when the fix costs more.
+- The dollar saving depends on what lateness costs. The assumed late charge is 1% to 4% of an order's value per working day, which may be high for some contracts. At a tenth of that, the saving shrinks to $31 a week.
+- If approval takes a day, the cost rises from $395 to $440 a week.
+- Without changing the build order, the cost is $456 a week.
 - No claim is made about hours saved. "Time yourself" is there to measure that.
 
 **How the test stays fair**
 
 - Every way of working faces the same customers, orders and supplier delays.
-- The agent sees only promised dates, dates suppliers have confirmed, and past deliveries. An automated test changes the real arrival dates and checks that the plan stays the same.
-- All settings, including those for usual practice, were chosen on 40 plants. The results come from 200 others.
-- The plant in the app was picked because its saving over 8 weeks was closest to the middle of 100 plants. The agent cost less in 72 of those and more in 23.
+- The agent and usual practice know the same things: promised dates, dates suppliers have confirmed, and how late each supplier has been before. Automated tests change the real arrival dates and check that neither one reacts.
+- All settings were chosen on 40 plants. The results come from 200 others. Usual practice is set up again for each situation. The agent keeps one setting throughout.
+- The plant in the app was picked because its saving over 8 weeks was closest to the middle of 100 plants. The agent cost less in 77 of those and more in 20.
 
-Run it again with `python -m ctb.benchmark` (about 3 minutes on a 20-core computer).
+**Correction.** The first version of this test showed 34%. It let the agent use each supplier's past lateness, while usual practice trusted the promised dates. I gave usual practice the same information, let it choose from more setups, and tested again on 200 new plants. The agent did not change.
+
+Run it again with `python -m ctb.benchmark` (about half an hour on a 20-core computer).
 
 ## How it works
 

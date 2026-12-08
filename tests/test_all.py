@@ -34,7 +34,7 @@ class PlantTest(unittest.TestCase):
         self.assertEqual(facts(run(7, 90, agent_policy())), facts(run(7, 90, agent_policy())))
 
     def test_every_policy_faces_the_same_customers(self):
-        runs = [run(11, 90, p) for p in (agent_policy(), wait_policy(True), rush_policy(20, True))]
+        runs = [run(11, 90, p) for p in (agent_policy(), wait_policy(True), rush_policy(20))]
         orders = [sorted((o.id, o.product, o.qty, o.due, o.value) for o in r.orders + r.shipped) for r in runs]
         self.assertEqual(orders[0], orders[1])
         self.assertEqual(orders[0], orders[2])
@@ -51,7 +51,7 @@ class PlantTest(unittest.TestCase):
 
 class AgentTest(unittest.TestCase):
     def mornings(self, seed=21):
-        usual, p = rush_policy(20, True), Plant(seed)
+        usual, p = rush_policy(20), Plant(seed)
         for d in range(150):
             p.morning()
             if d > 40:
@@ -69,6 +69,22 @@ class AgentTest(unittest.TestCase):
             self.assertEqual([(d.steps, d.cost) for d in a[0]], [(d.steps, d.cost) for d in b[0]])
             seen += len(a[0])
         self.assertGreater(seen, 10)
+
+    def test_usual_practice_knows_what_the_agent_knows(self):
+        """It must not see hidden dates either, and it must use how late each supplier has been."""
+        did = lambda p, policy: (policy(p), p.sequence, [(x.id, x.kind) for x in p.pos], p.cost["rush"] + p.cost["spot"])[1:]
+        for policy in (rush_policy(15), rush_policy(15, 2.0, "urgent")):
+            moved = 0
+            for p in self.mornings(25):
+                q, r = p.clone(), p.clone()
+                for i, x in enumerate(q.pos):
+                    x.arrives += 3 + i % 9
+                for s in r.slips:
+                    r.slips[s] = [8] * 30
+                base = did(p.clone(), policy)
+                self.assertEqual(base, did(q, policy))
+                moved += base != did(r, policy)
+            self.assertGreater(moved, 10)
 
     def test_planning_changes_nothing(self):
         for p in self.mornings(22):
@@ -134,7 +150,8 @@ class ServiceTest(WithService):
         late = next(o for o in self.s.state()["orders"] if o["late_before"])
         part = next(i for i, x in PARTS.items() if x.name == late["waiting_for"])
         self.assertIn(late["id"], self.s.test_fix([], [{"part": part, "qty": 1}])["reason"])
-        other = next(x.id for x in self.s.live.pos if x.kind == "normal" and x.part == "GM-075")
+        held = {o["waiting_for"] for o in self.s.state()["orders"] if o["late_before"]}
+        other = next(x.id for x in self.s.live.pos if x.kind == "normal" and PARTS[x.part].name not in held)
         self.assertTrue(self.s.test_fix([other], [])["reason"].startswith("No late order is held up"))
 
     def test_turned_down_stays_down_today(self):

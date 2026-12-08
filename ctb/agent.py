@@ -114,12 +114,17 @@ def build_days(plant, o):
     return max(1, math.ceil(o.hours_left / plant.cfg.crew_hours))
 
 
+def urgency(plant, o):
+    """Sorts orders that are costly to ship late, quick to build and close to their due date to the front."""
+    return -o.late_rate / o.hours_left * math.exp(-max(0, o.due - plant.day - build_days(plant, o)) / 6)
+
+
 def better_sequence(plant, proj, current, supply):
     """Start from the best of three simple orderings, then move late orders earlier while that helps."""
-    w, day = proj.waiting, plant.day
+    w = proj.waiting
     starts = [current,
               sorted(current, key=lambda i: (w[i].due, i)),
-              sorted(current, key=lambda i: (-w[i].late_rate / w[i].hours_left * math.exp(-max(0, w[i].due - day - build_days(plant, w[i])) / 6), i))]
+              sorted(current, key=lambda i: (urgency(plant, w[i]), i))]
     best, (cost, out) = min(((s, proj.run(s, supply)) for s in starts), key=lambda x: x[1][0])
     for _ in range(4):
         found = None
@@ -328,15 +333,22 @@ def wait_policy(reserve=True):
     return decide
 
 
-def rush_policy(window, reserve=True, check=None):
+def rush_policy(window, check=None, first="due", trusting=False):
     """Common practice: rush whatever is short for any order due soon, at the cheapest price that arrives in time.
 
+    It expects parts on the same dates the agent does, so both know how late each supplier tends to be.
     With `check`, a careful planner's version: pay only if the fee is below `check` times the late charge it should avoid.
+    `first` sets the build order: "due" for the earliest due date, "urgent" for the costliest and closest to due.
+    `trusting` takes suppliers at their word until they admit a delay. It is reported only to show what that costs.
     """
+    def expect(plant, po):
+        return po.promised if trusting and po.known is None else expected_arrival(plant, po)
+
     def decide(plant):
-        plant.sequence.sort(key=lambda o: (plant.order(o).due, o))
+        rank = (lambda o: o.due) if first == "due" else (lambda o: urgency(plant, o))
+        plant.sequence.sort(key=lambda i: (rank(plant.order(i)), i))
         free = dict(plant.stock)
-        incoming = {p: sorted(([po.known if po.known is not None else po.promised, po.qty, po] for po in plant.pos if po.part == p), key=lambda r: r[0]) for p in PARTS}
+        incoming = {p: sorted(([expect(plant, po), po.qty, po] for po in plant.pos if po.part == p), key=lambda r: r[0]) for p in PARTS}
         for o in plant.waiting():
             need_by = max(plant.day + 1, o.due - build_days(plant, o) + 1)
             for p, q in o.needs.items():
@@ -356,7 +368,7 @@ def rush_policy(window, reserve=True, check=None):
                     continue
                 fee, when, row = min(options, key=lambda c: (max(0, c[1] - need_by), c[0]))
                 if check is not None:
-                    later = next((r[0] for r in incoming[p] if r[1] > 0), plant.day + PARTS[p].lead)
+                    later = next((r[0] for r in incoming[p] if r[1] > 0), plant.day + PARTS[p].lead + (0 if trusting else round(expected_slip(plant, PARTS[p].supplier))))
                     if fee > check * o.late_rate * (max(need_by, later) - max(need_by, when)):
                         continue
                 if row is None:
@@ -364,7 +376,7 @@ def rush_policy(window, reserve=True, check=None):
                 else:
                     plant.rush(row[2].id)
                     row[0], row[1] = when, max(0, row[1] - short)
-        return reserve
+        return True
     return decide
 
 

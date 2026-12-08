@@ -12,13 +12,13 @@ from .erp import ERP
 from .plant import PARTS, PRODUCTS, SUPPLIERS, Plant
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-USUAL = (20, True)             # usual practice as tuned in the benchmark: rush shortages on orders due within 20 days
+USUAL = (15,)                  # usual practice as tuned in the benchmark: rush shortages on orders due within 15 days
 WARMUP = 60                    # both plants run the usual way this long, then until the first morning a fix would cost money
 CASES = ((7003, 78), (7011, 92), (7018, 85), (7024, 101), (7030, 74))   # frozen mornings for the timed test
 TEST_DAYS = 30
 
 
-SEED = 98                      # the plant whose 8-week saving is closest to the middle of 100 (python -m ctb.demo --pick)
+SEED = 27                      # the plant whose 8-week saving is closest to the middle of 100 (python -m ctb.demo --pick)
 
 
 def week_start(day):
@@ -263,7 +263,7 @@ class Service:
     @staticmethod
     def _case(no):
         seed, day = CASES[no]
-        usual, p = rush_policy(*USUAL), Plant(seed)
+        usual, p = rush_policy(20, trusting=True), Plant(seed)       # a planner who trusted promised dates leaves more to sort out
         while p.day < day:
             p.morning()
             p.afternoon(usual(p))
