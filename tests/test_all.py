@@ -460,7 +460,10 @@ class YourDataTest(unittest.TestCase):
         self.assertGreater(decisions, 50)
 
     def test_sample_file_and_page_are_up_to_date(self):
-        self.assertEqual(PATH.read_bytes(), workbook(morning()))
+        def unpacked(data):                       # Windows and Linux mark the zip itself differently
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                return {n: z.read(n) for n in z.namelist()}
+        self.assertEqual(unpacked(PATH.read_bytes()), unpacked(workbook(morning())))
         page = (PATH.parent / "index.html").read_text(encoding="utf-8")
         data = json.JSONDecoder().raw_decode(page, page.index("window.DEMO=") + 12)[0]
         for name in demo.CODE:
