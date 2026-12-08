@@ -6,7 +6,10 @@ An agent that decides what to do when parts are late: which customer orders to b
 
 > The plant is simulated. Its prices, lead times, late charges and supplier delays are assumptions, not a company's records.
 
-**[Try the demo in your browser](https://keshavjolly7.github.io/clear-to-build/)**. It replays a recorded run, with nothing to install.
+**[Open it in your browser](https://keshavjolly7.github.io/clear-to-build/)**. There's nothing to install. You can:
+
+- step through the simulated plant, as a recording
+- [plan your own orders from an Excel file](https://keshavjolly7.github.io/clear-to-build/#yours), or try the sample file
 
 ![The app on a morning with two decisions to approve](docs/today.png)
 
@@ -22,9 +25,23 @@ Each morning the agent works out when every open order will finish, what latenes
 
 A person approves or turns down each one. Nothing is bought, rushed or moved without that.
 
-## Run it
+## Plan your own orders
 
-You need Python 3.11 or newer. On Windows, double-click `Start Clear to Build.bat`. On any system:
+The **Your data** page reads an Excel workbook and shows which orders will ship late, which part holds each one up, and which fixes cost less than they save. You can download the plan as an Excel file.
+
+![The plan made from the sample file](docs/yours.png)
+
+Start from [the sample file](docs/sample-orders.xlsx). It has sheets for orders, parts, purchase orders, bills of material, supplier history and settings. Common SAP headings, such as *Material*, *Unrestricted* and *Basic finish date*, work too.
+
+- **Your file isn't uploaded.** The website runs the Python planning code inside your browser, using [Pyodide](https://pyodide.org). It downloads about 6 MB the first time.
+- **It's the planner that was tested.** An automated test turns more than 200 simulated mornings into workbooks, reads them back, and checks that every decision and date matches. The same code runs in the browser.
+- **It won't guess.** If a cell can't be read or a part is missing, it names the row and makes no plan. Smaller gaps are filled with a stated assumption.
+
+Limits: up to 300 orders, Monday to Friday with no holidays, one pool of assembly hours, and one level of bill of material. The 26% comes from simulated plants, so don't expect the same figure from your own data. Check each change before you act on it.
+
+## Run it on your computer
+
+This adds approvals, the live simulation and the AI chat. You need Python 3.11 or newer. On Windows, double-click `Start Clear to Build.bat`. On any system:
 
 ```
 python -m ctb.server --open
@@ -33,8 +50,8 @@ python -m ctb.server --open
 The app opens at http://127.0.0.1:8790 and is only reachable from your own computer.
 
 - **Today**: decisions to approve, orders at risk, and the running cost against an identical plant run the usual way.
+- **Your data**: plan your own orders from an Excel file. The file stays on your computer.
 - **Results**: the full test, including where the agent does worse.
-- **Time yourself**: plan five shortage mornings by hand against the clock, then compare your time and cost with the agent's.
 
 ### Turn on the chat (optional)
 
@@ -76,7 +93,7 @@ Cost per week: late charges plus rush and distributor fees.
 - The dollar saving depends on what lateness costs. The assumed late charge is 1% to 4% of an order's value per working day, which may be high for some contracts. At a tenth of that, the saving shrinks to $31 a week.
 - If approval takes a day, the cost rises from $395 to $440 a week.
 - Without changing the build order, the cost is $456 a week.
-- No claim is made about hours saved. "Time yourself" is there to measure that.
+- No claim is made about hours saved. That wasn't measured.
 
 **How the test stays fair**
 
@@ -97,13 +114,16 @@ Run it again with `python -m ctb.benchmark` (about half an hour on a 20-core com
 | `ctb/agent.py` | Projects every order's finish date, searches for fixes, and explains each one |
 | `ctb/benchmark.py` | Chooses settings, then tests on plants not used for choosing |
 | `ctb/erp.py` | A practice ERP in SQLite, with tables modelled on ERPNext's documents. It isn't connected to ERPNext |
-| `ctb/service.py` | Approvals, the comparison plant, and the timed test |
+| `ctb/service.py` | Approvals and the comparison plant |
+| `ctb/yourdata.py` | Turns a workbook into orders, stock and purchase orders, checks it, and writes the plan |
+| `ctb/excel.py` | Reads and writes `.xlsx` files using only the Python standard library |
+| `ctb/sample.py` | Makes the sample file from a simulated morning |
 | `ctb/assistant.py` | The AI chat (Gemini or Claude) and its look-ups |
 | `ctb/server.py`, `web/index.html` | The local app |
-| `ctb/demo.py` | Builds the recorded demo page, `docs/index.html` |
+| `ctb/demo.py` | Builds the website, `docs/index.html` |
 
 Run the tests with `python -m unittest tests.test_all`.
 
 ## Using it with a real plant
 
-It would need stock, bills of material, work orders, purchase orders and delivery history from the ERP, plus the plant's real late charges and rush fees. Start by running it beside the planner without acting on it, and compare.
+Put your real late charges and rush fees in the Settings sheet first, because the advice depends on them. Then run it beside the planner for a few weeks without acting on it, and compare.

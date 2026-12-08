@@ -1,18 +1,21 @@
-"""Builds the shareable demo: one self-contained page that replays a recorded run.
+"""Builds the public page: it replays a recorded run, and plans Excel files inside the visitor's browser.
 
     python -m ctb.demo            record the plant and write docs/index.html, which GitHub Pages serves
     python -m ctb.demo --pick     show how the plant was picked (the middle one of 100, by saving)
 """
 from __future__ import annotations
 
+import base64
 import json
 import statistics
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+from .sample import PATH as SAMPLE
 from .service import ROOT, SEED, Service
 
 DAYS = 40
+CODE = ("__init__.py", "plant.py", "agent.py", "excel.py", "yourdata.py")      # what the Your data page runs, unchanged
 
 
 def saving(seed, days=DAYS):
@@ -54,7 +57,8 @@ def main():
         return pick()
     results = json.loads((ROOT / "results" / "results.json").read_text())
     results.pop("per_plant", None)
-    data = json.dumps({"states": record(), "results": results}, separators=(",", ":")).replace("</", "<" + chr(92) + "/")
+    code = {n: (ROOT / "ctb" / n).read_text(encoding="utf-8") for n in CODE}
+    data = json.dumps({"states": record(), "results": results, "code": code, "sample": base64.b64encode(SAMPLE.read_bytes()).decode()}, separators=(",", ":")).replace("</", "<" + chr(92) + "/")
     page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert page.count("/*DEMO*/") == 1
     out = ROOT / "docs" / "index.html"

@@ -8,11 +8,13 @@ import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import assistant
-from .service import CASES, ROOT, Service
+from . import assistant, yourdata
+from .excel import MAX_FILE
+from .service import ROOT, Service
 
 PORT = int(os.environ.get("CTB_PORT", "8790"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 RESULTS = ROOT / "results" / "results.json"
 
 
@@ -24,7 +26,7 @@ def make_handler(service):
         def send(self, body, code=200, kind="application/json"):
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(code)
-            self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Type", kind if kind == XLSX else kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -45,20 +47,21 @@ def make_handler(service):
                 return self.send({**service.state(), "assistant": assistant.provider()})
             if path == "/api/results":
                 return self.send(json.loads(RESULTS.read_text()) if RESULTS.exists() else {})
-            if path == "/api/timed":
-                return self.send({"cases": len(CASES), "results": service.timed_results()})
-            if path.startswith("/api/case/") and path[10:].isdigit() and int(path[10:]) < len(CASES):
-                return self.send(service.case(int(path[10:])))
+            if path == "/sample-orders.xlsx":
+                return self.send((ROOT / "docs" / "sample-orders.xlsx").read_bytes(), kind=XLSX)
             self.send({"error": "Not found"}, 404)
 
         def do_POST(self):
             try:
                 size = int(self.headers.get("Content-Length", 0))
-                if not 0 <= size <= 100_000:
+                book = self.path == "/api/your-data"
+                if not 0 <= size <= (MAX_FILE if book else 100_000):
                     return self.send({"error": "Too large"}, 413)
                 raw = self.rfile.read(size)
-                if not self.allowed() or not self.headers.get("Content-Type", "").startswith("application/json"):
+                if not self.allowed() or not self.headers.get("Content-Type", "").startswith(XLSX if book else "application/json"):
                     return self.send({"error": "Not allowed"}, 403)
+                if book:
+                    return self.send(yourdata.run(raw))
                 b = json.loads(raw or b"{}")
                 if self.path == "/api/decide":
                     service.decide(b["id"], bool(b["approve"]), b["title"])
@@ -68,11 +71,6 @@ def make_handler(service):
                     service.next_day()
                 elif self.path == "/api/restart":
                     service.restart()
-                elif self.path == "/api/timed":
-                    no = int(b["case"])
-                    if not 0 <= no < len(CASES) or not 0 < float(b["seconds"]) < 36000:
-                        raise ValueError("Unknown case")
-                    return self.send(service.submit(no, b["seconds"], b["rush"], b["buy"], b["first"]))
                 elif self.path == "/api/ask":
                     return self.ask(b)
                 else:

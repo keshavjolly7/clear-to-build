@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src blob:; connect-src 'self' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Clear to Build</title>
-<meta name="description" content="An agent that decides what to do when parts are late. In simulation, shortages cost 26% less than with usual practice.">
-<meta name="claude:search" content="A part-shortage decision agent for a simulated conveyor manufacturer. Step through the working week, approve rush orders, distributor purchases and build-order changes, and compare the running cost with usual practice. A results page shows costs across 200 simulated plants. Also: production scheduling, MRP, clear-to-build, expediting dashboard.">
+<meta name="description" content="An agent that decides what to do when parts are late. In simulation, shortages cost 26% less than with usual practice. Plan your own orders from an Excel file.">
+<meta name="claude:search" content="A part-shortage decision agent for a simulated conveyor manufacturer. Step through the working week, approve rush orders, distributor purchases and build-order changes, and compare the running cost with usual practice. Plan your own orders from an Excel file. A results page shows costs across 200 simulated plants. Also: production scheduling, MRP, clear-to-build, expediting dashboard.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <style>
 :root{
@@ -85,8 +86,7 @@ td{padding:10px 16px 10px 0;border-bottom:1px solid var(--line);vertical-align:t
 .chat{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:18px}
 .log{max-height:340px;overflow:auto} .log div{margin-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere} .log .q{font-weight:600} .log small{display:block;color:var(--soft);font-size:13px;margin-top:4px} .log small.bad{color:var(--stop)}
 .ask{display:flex;gap:8px} .ask input{flex:1;min-width:0}
-input[type=text],input[type=number]{border:1px solid var(--soft);background:var(--floor);border-radius:6px;padding:8px 10px} input[type=number]{width:84px}
-input[type=checkbox]{width:20px;height:20px;accent-color:var(--c-agent)}
+input[type=text]{border:1px solid var(--soft);background:var(--floor);border-radius:6px;padding:8px 10px}
 
 svg{display:block;width:100%;height:auto;overflow:visible} svg text{font:13px var(--body);fill:var(--soft)} svg .v{fill:var(--ink);font-variant-numeric:tabular-nums}
 .key{display:flex;gap:20px;font-size:14px;color:var(--soft);margin-bottom:12px;flex-wrap:wrap} .key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px}
@@ -96,13 +96,16 @@ svg{display:block;width:100%;height:auto;overflow:visible} svg text{font:13px va
 .bar+.bar{margin-top:2px}
 .hero{font-family:var(--display);font-size:clamp(34px,5vw,52px);font-weight:700;line-height:1.05;max-width:22ch;text-wrap:balance;margin:16px 0 0}
 .lead{font-size:18px;max-width:64ch;margin-top:14px}
-.clock{font-family:var(--display);font-size:34px;font-weight:700;font-variant-numeric:tabular-nums}
-.bartop{position:sticky;top:0;background:var(--floor);padding:12px 0;z-index:2;border-bottom:1px solid var(--line)}
+.tag.off{visibility:hidden}
+.drop{border:2px dashed var(--soft);border-radius:10px;background:var(--sheet);padding:28px;margin-top:24px;display:grid;gap:12px;min-height:128px;align-content:center} .drop.over{border-color:var(--signal);border-style:solid}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--signal);border-radius:50%;margin-right:12px;vertical-align:-3px;animation:spin 1s linear infinite} @keyframes spin{to{transform:rotate(360deg)}}
+.agent .btn:not(.go){border-color:#8da0ab} .agent .btn:not(.go):hover{border-color:#fff} .panel.solo{margin-top:16px;border-color:var(--line);border-radius:10px} #yhead:focus{outline:0}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
 .plain{max-width:72ch;padding-left:20px;margin:12px 0 0} .plain li{margin:8px 0}
 
 @media (max-width:860px){
   .wrap{padding:12px 16px 48px}
-  .tabs a{padding:6px 10px} .agent{grid-template-columns:1fr;gap:20px;padding:22px 20px} .chute{height:16px}
+  .tag.off{display:none} .tabs a{padding:6px 10px} .agent{grid-template-columns:1fr;gap:20px;padding:22px 20px} .chute{height:16px}
   .week{grid-template-columns:1fr;gap:0}
   .card,.card[aria-selected=true]{min-height:0;margin:0;padding:10px 16px;border-radius:0;display:grid;grid-template-columns:48px 1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--line);border-top:0}
   .card .wide{display:none} .card .tag{margin:0;align-self:center} .card[aria-selected=true]{box-shadow:inset 6px 0 0 var(--signal)}
@@ -123,7 +126,7 @@ svg{display:block;width:100%;height:auto;overflow:visible} svg text{font:13px va
 <div class="wrap">
   <header class="top">
     <span class="brand">Clear to Build</span>
-    <nav class="tabs" id="tabs"><a href="#today">Today</a><a href="#results">Results</a><a href="#time">Time yourself</a></nav>
+    <nav class="tabs" id="tabs"><a href="#today">Today</a><a href="#yours">Your data</a><a href="#results">Results</a></nav>
     <span class="tag wait" id="sim">Simulated plant</span>
   </header>
   <div class="err" id="err" role="alert" hidden></div>
@@ -249,50 +252,90 @@ async function results() {
    <div class="bars">${all.map(([n, s]) => `<div>${n}<small class="soft" style="display:block">${s.vs_usual.share >= 0 ? pct(s.vs_usual.share) + ' less' : pct(-s.vs_usual.share) + ' more'}</small></div><div>${bar(s, s.usual, 'Usual practice: ' + names[s.usual].toLowerCase(), 'var(--c-usual)')}${bar(s, 'agent', 'The agent', 'var(--c-agent)')}</div>`).join('')}</div></section>
   <section class="sec"><h2>Against each way of working</h2><p>Typical plant, average per week.</p>${table([['Way of working'], ['Late charges', 'r'], ['Rush fees', 'r'], ['Distributor fees', 'r'], ['Total', 'r'], ['On time', 'r']], ['wait', 'rush', 'careful', 'agent'].map(k => [names[k], money(t[k].late), money(t[k].rush), money(t[k].spot), money(t[k].total), one(t[k].on_time)]))}</section>
   <div class="two"><section class="sec"><h2>Where it falls short</h2><ul class="plain"><li>It was cheaper in ${one(v.wins)} of the plants, not all of them.</li><li>The saving averages ${money(v.saving)} a week, with a 95% range of ${money(v.low)} to ${money(v.high)}.</li>${fewer.length ? `<li>It shipped fewer orders on time than usual practice in ${fewer.length} of the ${all.length} situations. It accepts a late order when the fix would cost more.</li>` : ''}${low ? `<li>The result depends on what lateness costs. If late charges were a tenth of what is assumed here, the saving would shrink to ${money(low.vs_usual.saving)} a week (${pct(low.vs_usual.share)}).</li>` : ''}<li>The plant, prices and supplier delays are assumptions, not a company’s records. A real plant would need its own test.</li></ul></section>
-  <section class="sec"><h2>Time</h2><ul class="plain"><li>A shortage report for this plant has about ${Math.round(t.agent.lines)} lines a week. The agent turns that into ${t.agent.actions.toFixed(1)} decisions.</li><li>It plans a morning in about ${(t.agent.seconds * 1000).toFixed(0)} milliseconds.</li><li>If your approval takes a day, the cost rises from ${money(t.agent.total)} to ${money(R.next_day.total)} a week.</li><li>How long a person takes isn’t guessed here. ${DEMO ? 'The installed app has a timed test to measure it.' : 'Measure it under <a href="#time" style="color:inherit">Time yourself</a>.'}</li></ul></section></div>
+  <section class="sec"><h2>Time</h2><ul class="plain"><li>A shortage report for this plant has about ${Math.round(t.agent.lines)} lines a week. The agent turns that into ${t.agent.actions.toFixed(1)} decisions.</li><li>It plans a morning in about ${(t.agent.seconds * 1000).toFixed(0)} milliseconds.</li><li>If your approval takes a day, the cost rises from ${money(t.agent.total)} to ${money(R.next_day.total)} a week.</li></ul></section></div>
   <section class="sec"><h2>How it was tested</h2><ul class="plain"><li>Each way of working faced the same customers, orders and supplier delays, for ${R.weeks} weeks after a 12-week run-in.</li><li>The agent and usual practice know the same things: promised dates, dates suppliers have confirmed, and how late each supplier has been before. Neither sees when a part will really arrive.</li><li>An earlier version of this test let only the agent use suppliers’ past lateness, and showed 34%. That was unfair, so the rule was fixed and tested again on new plants.</li><li>Settings were chosen on 40 plants. The results come from ${R.plants} other plants.</li><li>Part of the gain is a better build order. Without that, the agent’s cost is ${money(R.fixed_order.total)} a week.</li></ul></section>`;
 }
 
-/* ---------- time yourself ---------- */
-let T = null, tick = null;
-const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const timeTable = rows => table([['Case'], ['Your time', 'r'], ['Agent’s time', 'r'], ['Cost if nothing is done', 'r'], ['Cost of your plan', 'r'], ['Cost of agent’s plan', 'r']], rows.map(d => ['Case ' + d.case, clock(d.seconds), d.agent_seconds < .1 ? 'Under 0.1 s' : d.agent_seconds.toFixed(1) + ' s', money(d.nothing.total), money(d.you.total), money(d.agent.total)]));
-async function timed() {
-  clearInterval(tick); T = null;
-  const r = await api('timed'); if (route() !== 'time') return;
-  const done = r.results, left = [...Array(r.cases).keys()].filter(i => !done.some(d => d.case === i + 1)), no = left.length ? left[0] : 0;
-  const avg = f => done.reduce((t, d) => t + f(d), 0) / done.length;
-  $('#view').innerHTML = `<h1 class="hero">How long does it take you?</h1><p class="lead">You get one morning at the plant: the orders, what’s missing, and the fees. Decide what to rush, what to buy and what to build first. The clock runs until you submit. Then the agent plans the same morning, and both plans play out over 30 days against what the suppliers really did.</p>
-  <p style="margin-top:24px"><button class="btn go" id="begin" data-no="${no}">${left.length ? `Start case ${no + 1} of ${r.cases}` : 'Do case 1 again'}</button></p>
-  ${done.length ? `<section class="sec"><h2>Your results</h2><p>${plural(done.length, 'attempt')}. You averaged ${clock(avg(d => d.seconds))} and ${money(avg(d => d.you.total))}. The agent averaged ${money(avg(d => d.agent.total))}.</p>${timeTable(done)}</section>` : ''}`;
+/* ---------- your data ---------- */
+const CDN = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';       // Python for the browser, pinned to one version
+let Y = null, yBusy = '', worker = null, job = null;
+const WORKER = `let ready; onmessage = async ({data:m}) => { try {
+  ready = ready || (async () => { const {loadPyodide} = await import('${CDN}pyodide.mjs'), py = await loadPyodide({indexURL:'${CDN}'}); py.FS.mkdir('ctb');
+    for (const [n, t] of Object.entries(m.code)) py.FS.writeFile('ctb/' + n, t); py.runPython('import sys, json; sys.path.insert(0, "."); from ctb import yourdata'); return py; })();
+  const py = await ready; postMessage({stage:'plan'}); py.globals.set('data', new Uint8Array(m.file)); py.globals.set('today', m.today);
+  postMessage({result:JSON.parse(py.runPython('json.dumps(yourdata.run(data.to_bytes(), today))'))}); } catch (e) { postMessage({error:String(e), started:!!(await Promise.resolve(ready).catch(() => 0))}); } };`;
+function planInBrowser(file) {
+  return new Promise((ok, no) => {
+    const lost = () => { worker?.terminate(); worker = null; no(Error('The planner couldn’t be loaded. Check your internet connection and try again.')); };
+    worker = worker || new Worker(URL.createObjectURL(new Blob([WORKER], {type:'text/javascript'})), {type:'module'});
+    worker.onerror = lost;
+    worker.onmessage = ({data:m}) => { if (m.stage) { yBusy = 'Working out the plan…'; yours(); } else if (m.result) ok(m.result); else if (m.started) { console.error(m.error); no(Error('Something in this file stopped the planner. Compare it with the sample file.')); } else lost(); };
+    const d = new Date(), two = n => String(n).padStart(2, '0');
+    worker.postMessage({file, code:DEMO.code, today:`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`});
+  });
 }
-async function begin(no) {
-  const c = await api('case/' + no); T = {c, t0:performance.now(), first:[]};
-  $('#view').innerHTML = `<div class="phead bartop"><div><h2>Case ${no + 1}: ${c.today}</h2></div><div class="acts" style="align-items:center"><span class="clock" id="clock" role="timer" aria-live="off">0:00</span><button class="btn go" id="send">Submit my plan</button></div></div>
-  <p class="soft" style="margin-top:14px;max-width:72ch">Aim for the lowest total of fees and late charges. Assembly has ${c.hours_per_day} hours a day, and one order can use up to ${c.crew_hours} of them.</p>
-  <section class="sec" style="margin-top:28px"><h2>Waiting orders</h2><p>Built in this order unless you pick some to go first. An order can’t start until it has every part.</p>${table([['Order'], ['Due'], ['Hours', 'r'], ['Late charge per day', 'r'], ['Missing'], ['Build first', 'r']], c.orders.map(o => [`${o.product} × ${o.qty}<small>${o.id}</small>`, `${o.due}<small>${o.days_left < 0 ? plural(-o.days_left, 'day') + ' late' : 'in ' + plural(o.days_left, 'day')}</small>`, Math.round(o.hours), money(o.late_rate), o.missing.length ? o.missing.map(m => `${m.short} × ${m.name}`).join('<br>') : 'Nothing', `<button class="btn" data-first="${o.id}" aria-pressed="false" aria-label="Build ${o.id} first">Pick</button>`]))}</section>
-  <section class="sec"><h2>Parts on order</h2><p>Tick any you would pay to rush.</p>${c.pos.length ? table([['Part'], ['Quantity', 'r'], ['Arrives'], ['Fee', 'r'], ['If rushed'], ['Rush', 'r']], c.pos.map(p => [`${p.name}<small>${p.id}</small>`, p.qty, `${p.date}<small>${p.confirmed ? 'confirmed by supplier' : `promised; supplier late ${p.late} of ${p.seen} times${p.late ? `, by ${p.days_late} days on average` : ''}`}</small>`, money(p.fee), p.rushed, `<input type="checkbox" data-rush="${p.id}" aria-label="Rush ${p.id}">`])) : '<p>None.</p>'}</section>
-  <section class="sec"><h2>Buy from a distributor</h2><p>Faster, at a higher price. The fee is on top of the normal price.</p>${c.buy.length ? table([['Part'], ['Short by', 'r'], ['Fee', 'r'], ['Arrives'], ['Buy', 'r']], c.buy.map(b => [b.name, b.short, `${money(b.fixed)} + ${money(b.each)} each`, b.date, `<input type="number" min="0" max="500" step="1" value="0" data-buy="${b.part}" aria-label="Quantity of ${b.name}">`])) : '<p>No distributor has the missing parts.</p>'}</section>`;
-  scrollTo(0, 0); clearInterval(tick); tick = setInterval(() => { const k = $('#clock'); if (k) k.textContent = clock((performance.now() - T.t0) / 1000); }, 500);
-}
-async function send() {
-  const seconds = (performance.now() - T.t0) / 1000, no = T.c.case;
-  const rush = [...document.querySelectorAll('[data-rush]:checked')].map(x => x.dataset.rush), buy = [...document.querySelectorAll('[data-buy]')].filter(x => +x.value > 0).map(x => ({part:x.dataset.buy, qty:Math.round(+x.value)}));
-  $('#send').disabled = true; fail();
+const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function save(data, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:XLSX})); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+async function sample() { if (DEMO) return bytes(DEMO.sample); const r = await fetch('/sample-orders.xlsx').catch(() => null); if (!r || !r.ok) throw Error('The sample file couldn’t be loaded. Is the app still running?'); return new Uint8Array(await r.arrayBuffer()); }
+async function planFile(get, name) {
+  if (yBusy) return; fail(); yBusy = DEMO && !worker ? 'Starting the planner. The first time takes a few seconds…' : 'Working out the plan…'; yours();
+  const mine = job = {};
   try {
-    const r = await api('timed', {case:no, seconds, rush, buy, first:T.first}); clearInterval(tick);
-    const d = r.you.total - r.agent.total;
-    $('#view').innerHTML = `<h1 class="hero">${Math.abs(d) < 1 ? 'You matched the agent' : d < 0 ? `Your plan cost ${money(-d)} less than the agent’s` : `The agent’s plan cost ${money(d)} less than yours`}</h1><section class="sec">${timeTable([{...r, case:no + 1}])}</section>
-    <section class="sec"><h2>What the agent did</h2>${r.agent_plan.length ? `<ul class="plain">${r.agent_plan.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>Nothing. It found no fix that costs less than it saves.</p>'}</section><p style="margin-top:28px"><button class="btn go" id="again">Continue</button></p>`; scrollTo(0, 0);
-  } catch (e) { fail(e); $('#send').disabled = false; }
+    const data = await get(); if (data.byteLength > 1e7) throw Error('The file is larger than 10 MB. Remove sheets that aren’t needed.');
+    let r;
+    if (DEMO) r = await planInBrowser(data);
+    else { const q = await fetch('/api/your-data', {method:'POST', headers:{'Content-Type':XLSX}, body:data}).catch(() => { throw Error('The app has stopped. Start it again with “Start Clear to Build.bat”, then reload this page.'); }); r = await q.json(); if (!q.ok) throw Error(r.error); }
+    if (mine === job) Y = {...r, name};
+  } catch (e) { if (mine === job) { yBusy = ''; yours(); if (route() === 'yours') fail(e); } return; }
+  if (mine !== job) return;
+  yBusy = ''; yours(); if (route() === 'yours') { scrollTo(0, 0); $('#yhead')?.focus({preventScroll:true}); }
 }
+const picker = first => `<div class="drop" id="drop">${yBusy ? `<p role="status"><span class="spin" aria-hidden="true"></span>${yBusy}</p>` : `<div class="acts">${first ? '<button class="btn go" data-y="sample">Try the sample file</button>' : ''}<button class="btn ${first ? '' : 'go'}" data-y="choose">Choose an Excel file</button>${first ? '' : '<button class="btn" data-y="sample">Try the sample file</button>'}</div><p class="soft">Or drop an Excel file here. ${DEMO ? 'It’s opened inside your browser and isn’t uploaded.' : 'It stays on this computer.'}</p>`}</div><input type="file" id="file" accept=".xlsx,.xlsm" hidden>`;
+const noteList = (title, text, rows) => rows.length ? `<section class="sec"><h2>${title}</h2><p>${text}</p>${table([['Where'], ['What']], rows.map(n => [esc(n.where), esc(n.what)]))}</section>` : '';
+function yours() {
+  if (route() !== 'yours') return;
+  if (!Y) {
+    $('#view').innerHTML = `<h1 class="hero">Plan your own shortages from an Excel file</h1>
+    <p class="lead">See which orders will ship late, which part is holding each one up, and which fixes cost less than they save. Then download the list in Excel.</p>${picker(true)}
+    <div class="two"><section class="sec"><h2>What goes in the file</h2><ul class="plain"><li><b>Orders:</b> product, quantity, due date, assembly hours left and order value.</li><li><b>Parts:</b> stock on hand, price, lead time and supplier.</li><li><b>Purchase orders:</b> what’s still to arrive and when.</li><li><b>BOM:</b> the parts in each product.</li><li><b>Suppliers:</b> how late each one usually is. This sheet is optional.</li><li><b>Settings:</b> your assembly hours, rush fees and late charges.</li></ul><p style="margin-top:16px"><button class="btn" data-y="download">Download the sample file to fill in</button></p></section>
+    <section class="sec"><h2>Good to know</h2><ul class="plain"><li>The advice depends on your late charges and fees, so set those first.</li><li>It uses the same planning code as the simulated plant. That code has been tested in simulation, not in a real factory. Check each change before you act on it.</li><li>It counts Monday to Friday and doesn’t know your holidays.</li><li>All orders share one pool of assembly hours.</li><li>It plans up to 300 orders at a time.</li></ul></section></div>`;
+    return;
+  }
+  const r = Y, n = r.ok ? r.decisions.length : 0, from = r.name === 'sample' ? 'Sample file. Every order in it is made up.' : esc(r.name);
+  if (!r.ok) {
+    $('#view').innerHTML = `<h1 class="hero" id="yhead" tabindex="-1">${plural(r.problems.length, 'thing')} to fix first</h1><p class="lead">${from}</p><p class="lead">A plan made from this file could be wrong, so none was made. Fix ${r.problems.length === 1 ? 'this' : 'these'} in Excel, save, and choose the file again.</p>${picker(false)}${noteList('What to fix', 'Row numbers are the ones you see in Excel.', r.problems)}<p style="margin-top:28px"><button class="btn" data-y="download">Download the sample file to compare</button></p>`;
+    return;
+  }
+  const head = !r.late_before ? `All ${r.open} orders are expected on time` : !n ? `${plural(r.late_before, 'order')} will ship late, and no fix is worth its price` : `${plural(r.late_before, 'order')} will ship late. ${n === 1 ? 'One change cuts' : `${n} changes cut`} ${r.late_after < r.late_before ? `that to ${r.late_after}` : `the late charges by ${money(r.cost_before - r.cost_after)}`}.`;
+  const late = r.orders.filter(o => o.late_before || o.late_after), st = k => k ? tag('stop', plural(k, 'day') + ' late') : tag('ok', 'On time');
+  $('#view').innerHTML = `<section class="agent"><div><h1 id="yhead" tabindex="-1">${head}</h1><p>${from} Planned for ${r.date}.</p><div class="acts" style="margin-top:18px"><button class="btn go" data-y="report">Download the plan in Excel</button><button class="btn" data-y="again">Use another file</button></div></div>
+    <div class="side"><h3>What it comes to</h3><dl><dt>Late charges if nothing changes</dt><dd>${money(r.cost_before)}</dd><dt>Late charges with these changes</dt><dd>${money(r.cost_after)}</dd><dt>Rush and distributor fees</dt><dd>${money(r.spend)}</dd><dt>Expected saving</dt><dd>${money(r.saves)}</dd></dl><p>An estimate from the dates, fees and late charges in the file.</p></div></section>
+  <section class="panel solo"><h2>${n ? 'Do today' : 'Nothing to do today'}</h2><p class="soft">${n > 1 ? 'Each figure assumes the ones above it are done first.' : n ? '' : r.late_before ? 'Every fix it tried would cost more than it saves.' : 'No part is expected to hold up an order past its due date.'}</p>
+   ${r.decisions.map(d => `<article class="dec"><div><h3>${esc(d.title)}</h3><p class="soft">${esc(d.reason)}</p>${d.steps.some(s => s.part) ? `<ul>${d.steps.filter(s => s.part).map(s => `<li>${s.ref ? `${esc(s.ref)}: part ${esc(s.part)}${s.supplier ? ' from ' + esc(s.supplier) : ''} arrives ${s.by} instead of ${s.was}` : `Part ${esc(s.part)} arrives ${s.by}`}. Cost: ${money(s.cost)}.</li>`).join('')}</ul>` : ''}</div><div class="money"><span><b>${d.cost ? money(d.cost) : 'Free'}</b>to do it</span><span><b>${money(d.avoids)}</b>late charges avoided</span></div></article>`).join('')}</section>
+  ${late.length ? `<section class="sec"><h2>Orders at risk of shipping late</h2><p>${r.late_before} of ${r.open} orders if nothing is done, ${r.late_after} with these changes.</p>${table([['Order'], ['Due'], ['If nothing is done'], ...(n ? [['With these changes']] : []), ['Waiting for'], ['Late charge per day', 'r']], late.map(o => [`${esc(o.product)} × ${o.qty}<small>${esc(o.id)}</small>`, o.due, `${o.before} ${st(o.late_before)}`, ...(n ? [`${o.after} ${st(o.late_after)}`] : []), o.waiting_for ? `${esc(o.waiting_for)}<small>${esc(o.from)}, expected ${o.expected}</small>` : o.late_before ? 'Assembly time' : 'Makes room for other orders', money(o.late_rate)]))}</section>` : ''}
+  ${r.uncovered.length ? `<section class="sec"><h2>Not on order yet</h2><p>Open orders need more of these than you have in stock and on order. The plan assumes you order them today.</p>${table([['Part'], ['Supplier'], ['Short by', 'r'], ['Expected', 'r']], r.uncovered.map(u => [`${esc(u.name)}<small>${esc(u.part)}</small>`, esc(u.supplier || '–'), u.short, u.expected]))}</section>` : ''}
+  ${noteList('Worth checking', 'The plan was made, but these could change it.', r.notes)}`;
+}
+async function yAct(what) {
+  if (what === 'choose') $('#file').click();
+  else if (what === 'sample') planFile(sample, 'sample');
+  else if (what === 'report') save(bytes(Y.report), Y.file);
+  else if (what === 'again') { Y = null; fail(); yours(); scrollTo(0, 0); }
+  else if (what === 'download') { try { save(await sample(), 'sample-orders.xlsx'); } catch (e) { fail(e); } }
+}
+document.addEventListener('change', e => { if (e.target.id === 'file' && e.target.files[0]) { const f = e.target.files[0]; planFile(async () => new Uint8Array(await f.arrayBuffer()), f.name); } });
+for (const t of ['dragover', 'dragleave', 'drop']) document.addEventListener(t, e => {
+  if (route() !== 'yours') return; e.preventDefault(); $('#drop')?.classList.toggle('over', t === 'dragover');
+  const f = t === 'drop' && e.dataTransfer.files[0]; if (f) planFile(async () => new Uint8Array(await f.arrayBuffer()), f.name);
+});
 
 /* ---------- shell ---------- */
-const route = () => { const h = location.hash.slice(1); return ['today', 'results', 'time'].includes(h) && !(DEMO && h === 'time') ? h : 'today'; };
+const route = () => { const h = location.hash.slice(1); return ['today', 'yours', 'results'].includes(h) ? h : 'today'; };
 async function show() {
   document.querySelectorAll('#tabs a').forEach(a => a.hash.slice(1) === route() ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  clearInterval(tick); fail(); $('#tip').hidden = true;
-  try { if (route() === 'results') await results(); else if (route() === 'time') await timed(); else { S = S || await api('state'); today(); } } catch (e) { fail(e); $('#view').innerHTML = ''; }
+  fail(); $('#tip').hidden = true; $('#sim').classList.toggle('off', route() === 'yours'); $('#sim').textContent = DEMO ? 'Recorded demo, simulated plant' : 'Simulated plant';
+  try { if (route() === 'results') await results(); else if (route() === 'yours') yours(); else { S = S || await api('state'); today(); } } catch (e) { fail(e); $('#view').innerHTML = ''; }
 }
 addEventListener('hashchange', () => { show(); scrollTo(0, 0); });
 document.addEventListener('click', e => {
@@ -300,10 +343,9 @@ document.addEventListener('click', e => {
   const c = e.target.closest('.card'), b = e.target.closest('button'); if (c) { sel = +c.dataset.i; today(); $('#t' + sel).focus(); return; }
   if (!b) return;
   if (b.dataset.do === 'next') act('next-day');
-  else if (b.dataset.do === 'restart') { if (DEMO || confirm('Start the plant again? This clears its history and decisions. Your timed results stay.')) { chat = []; act('restart'); } }
+  else if (b.dataset.do === 'restart') { if (DEMO || confirm('Start the plant again? This clears its history and decisions.')) { chat = []; act('restart'); } }
   else if (b.dataset.do) { const d = S.decisions.find(x => x.id === b.dataset.id); act('decide', {id:d.id, approve:b.dataset.do === 'yes', title:d.title}); }
-  else if (b.id === 'begin') { fail(); begin(+b.dataset.no).catch(fail); } else if (b.id === 'send') send(); else if (b.id === 'again') timed().catch(fail);
-  else if (b.dataset.first) { const i = T.first.indexOf(b.dataset.first); i < 0 ? T.first.push(b.dataset.first) : T.first.splice(i, 1); document.querySelectorAll('[data-first]').forEach(x => { const k = T.first.indexOf(x.dataset.first); x.textContent = k < 0 ? 'Pick' : 'No. ' + (k + 1); x.setAttribute('aria-pressed', k >= 0); x.classList.toggle('go', k >= 0); }); }
+  else if (b.dataset.y) yAct(b.dataset.y);
 });
 document.addEventListener('keydown', e => {
   const step = {ArrowRight:1, ArrowDown:1, ArrowLeft:-1, ArrowUp:-1}[e.key]; if (!step || !e.target.closest?.('.card')) return;
@@ -313,7 +355,7 @@ document.addEventListener('pointermove', e => {
   const t = e.target.closest?.('[data-tip]'), tip = $('#tip'); tip.hidden = !t; if (!t) return;
   tip.innerHTML = t.dataset.tip.split('|').map(esc).join('<br>'); tip.style.left = Math.min(e.clientX + 14, innerWidth - 230) + 'px'; tip.style.top = e.clientY + 14 + 'px';
 });
-if (DEMO) { $('#tabs a[href="#time"]').remove(); $('#tabs').insertAdjacentHTML('beforeend', '<a href="https://github.com/keshavjolly7/clear-to-build">Code</a>'); $('#sim').textContent = 'Recorded demo, simulated plant'; }
+if (DEMO) { $('#tabs').insertAdjacentHTML('beforeend', '<a href="https://github.com/keshavjolly7/clear-to-build">Code</a>'); }
 show();
 </script>
 </body>

@@ -13,9 +13,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .plant import PARTS, PRODUCTS, Plant
-
-HORIZON = 90
+from .plant import PRODUCTS, Plant, label
 
 
 @dataclass
@@ -45,7 +43,7 @@ def expected_slip(plant: Plant, supplier: str) -> float:
 def expected_arrival(plant: Plant, po) -> int:
     if po.known is not None:
         return po.known
-    return max(plant.day + 1, po.promised + round(expected_slip(plant, PARTS[po.part].supplier)))
+    return max(plant.day + 1, po.promised + round(expected_slip(plant, plant.parts[po.part].supplier)))
 
 
 class Projection:
@@ -53,10 +51,10 @@ class Projection:
 
     def __init__(self, plant: Plant):
         self.plant, self.day = plant, plant.day
-        self.arrivals = {p: [] for p in PARTS}
+        self.arrivals = {p: [] for p in plant.parts}
         for po in plant.pos:
             self.arrivals[po.part].append((expected_arrival(plant, po), po.qty, po.id))
-        self.fresh = {p: plant.day + PARTS[p].lead + round(expected_slip(plant, PARTS[p].supplier)) for p in PARTS}
+        self.fresh = {i: plant.day + p.lead + round(expected_slip(plant, p.supplier)) for i, p in plant.parts.items()}
         self.waiting = {o.id: o for o in plant.orders if o.started is None}
         self.needs = {k: list(o.needs.items()) for k, o in self.waiting.items()}
         self.building = sorted((o for o in plant.orders if o.started is not None), key=lambda o: (o.started, o.due, o.id))
@@ -76,7 +74,7 @@ class Projection:
     def run(self, sequence, supply=None):
         """Returns (late cost, {order: (finish day, kit day, {part: day})})."""
         supply = supply or self.supply()
-        used, kits = dict.fromkeys(PARTS, 0), []
+        used, kits = dict.fromkeys(self.plant.parts, 0), []
         for rank, oid in enumerate(sequence):
             kit, parts = self.day, {}
             for p, q in self.needs[oid]:
@@ -90,7 +88,7 @@ class Projection:
 
         def build(start, hours):
             d = start
-            while hours > 1e-9 and d < self.day + HORIZON:
+            while hours > 1e-9 and d < self.day + self.plant.horizon:
                 left = free.get(d, cfg.hours_per_day)
                 work = min(left, cfg.crew_hours, hours)
                 free[d] = left - work
@@ -146,7 +144,7 @@ def fixes_for(plant, proj, oid, out, sequence, moved, extra):
     """Ways to get one late order its missing parts sooner: one part at a time, and all of them together."""
     o, (_, _, parts) = proj.waiting[oid], out[oid]
     target = max(plant.day + 1, o.due - build_days(plant, o) + 1)
-    supply, ahead = proj.supply(moved, extra), dict.fromkeys(PARTS, 0)
+    supply, ahead = proj.supply(moved, extra), dict.fromkeys(plant.parts, 0)
     for i in sequence[:sequence.index(oid) + 1]:
         for p, q in proj.needs[i]:
             ahead[p] += q
@@ -160,7 +158,7 @@ def fixes_for(plant, proj, oid, out, sequence, moved, extra):
                 new = plant.rush_day(po)
                 if new < expected_arrival(plant, po):
                     choices.append((plant.rush_cost(po), new, ("rush", po.id)))
-        if PARTS[p].spot:
+        if plant.parts[p].spot:
             day = plant.day + plant.cfg.spot_lead
             short = ahead[p] - max(total for d, total in supply[p] if d <= max(day, target) or d == plant.day)
             if short > 0:
@@ -242,19 +240,14 @@ def plan(plant: Plant, settings: Settings | None = None, blocked=frozenset()):
     return decisions, (base_cost, base), (cost, out)
 
 
-def label(day):
-    """Working day 62 is Wednesday of week 13."""
-    return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri')[day % 5]} wk {day // 5 + 1}"
-
-
 def title(plant, d):
     parts = []
     for s in d.steps:
         if s[0] == "rush":
             po = next(p for p in plant.pos if p.id == s[1])
-            parts.append(f"Rush {po.id}: {po.qty} x {PARTS[po.part].name}")
+            parts.append(f"Rush {po.id}: {po.qty} x {plant.parts[po.part].name}")
         elif s[0] == "spot":
-            parts.append(f"Buy {s[2]} x {PARTS[s[1]].name} from a distributor")
+            parts.append(f"Buy {s[2]} x {plant.parts[s[1]].name} from a distributor")
         else:
             now, new = [o.id for o in plant.waiting()], s[1]
             up = [i for i in new if i in now and new.index(i) < now.index(i)]
@@ -270,10 +263,10 @@ def days(n):
 def explain(plant, d):
     """One plain sentence, built only from the figures the decision was made on."""
     better = sorted((h for h in d.helps if h["after"] < h["before"]), key=lambda h: h["after"] - h["before"])
-    who = "; ".join(f"{h['order']} finishes {label(h['after'])} instead of {label(h['before'])}, due {label(h['due'])}" for h in better[:2])
+    who = "; ".join(f"{h['order']} finishes {plant.label(h['after'])} instead of {plant.label(h['before'])}, due {plant.label(h['due'])}" for h in better[:2])
     if len(better) > 2:
         who += f". {len(better) - 2} more order{'s' if len(better) > 3 else ''} also finish{'es' if len(better) == 3 else ''} sooner"
-    worse = "; ".join(f"{h['order']} moves to {label(h['after'])}, " + (days(h["after"] - h["due"]) + " late" if h["after"] > h["due"] else "still on time") for h in d.helps if h["after"] > h["before"])
+    worse = "; ".join(f"{h['order']} moves to {plant.label(h['after'])}, " + (days(h["after"] - h["due"]) + " late" if h["after"] > h["due"] else "still on time") for h in d.helps if h["after"] > h["before"])
     worse = f" To make room, {worse}." if worse else ""
     if d.kind == "sequence":
         return f"A different build order avoids about ${d.avoids:,.0f} of late charges. {who}.{worse}"
@@ -348,7 +341,7 @@ def rush_policy(window, check=None, first="due", trusting=False):
         rank = (lambda o: o.due) if first == "due" else (lambda o: urgency(plant, o))
         plant.sequence.sort(key=lambda i: (rank(plant.order(i)), i))
         free = dict(plant.stock)
-        incoming = {p: sorted(([expect(plant, po), po.qty, po] for po in plant.pos if po.part == p), key=lambda r: r[0]) for p in PARTS}
+        incoming = {p: sorted(([expect(plant, po), po.qty, po] for po in plant.pos if po.part == p), key=lambda r: r[0]) for p in plant.parts}
         for o in plant.waiting():
             need_by = max(plant.day + 1, o.due - build_days(plant, o) + 1)
             for p, q in o.needs.items():
@@ -362,13 +355,13 @@ def rush_policy(window, check=None, first="due", trusting=False):
                 if short <= 0 or o.due - plant.day > window:
                     continue
                 options = [(plant.rush_cost(r[2]), plant.rush_day(r[2]), r) for r in incoming[p] if r[2].kind == "normal" and r[1] > 0 and plant.rush_day(r[2]) < r[0]]
-                if PARTS[p].spot:
+                if plant.parts[p].spot:
                     options.append((plant.spot_cost(p, short), plant.day + plant.cfg.spot_lead, None))
                 if not options:
                     continue
                 fee, when, row = min(options, key=lambda c: (max(0, c[1] - need_by), c[0]))
                 if check is not None:
-                    later = next((r[0] for r in incoming[p] if r[1] > 0), plant.day + PARTS[p].lead + (0 if trusting else round(expected_slip(plant, PARTS[p].supplier))))
+                    later = next((r[0] for r in incoming[p] if r[1] > 0), plant.day + plant.parts[p].lead + (0 if trusting else round(expected_slip(plant, plant.parts[p].supplier))))
                     if fee > check * o.late_rate * (max(need_by, later) - max(need_by, when)):
                         continue
                 if row is None:

@@ -23,7 +23,6 @@ create table if not exists sim_delivery(plant text, purchase_order text, arrives
 create table if not exists plant_state(plant text primary key, body text);
 create table if not exists decision_log(id integer primary key, day int, title text, cost real, avoids real, reason text, source text, outcome text);
 create table if not exists day_log(day int primary key, body text);
-create table if not exists timed_test(id integer primary key, case_no int, seconds real, body text);
 create table if not exists kv(k text primary key, v text);
 """
 

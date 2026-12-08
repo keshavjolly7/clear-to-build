@@ -1,3 +1,6 @@
+import base64
+import datetime as dt
+import io
 import json
 import pathlib
 import tempfile
@@ -6,14 +9,16 @@ import types
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
-from ctb import assistant, server
+from ctb import assistant, demo, excel, server, yourdata
 from ctb.agent import agent_policy, execute, plan, rush_policy, wait_policy
 from ctb.benchmark import compare
 from ctb.plant import PARTS, Plant
-from ctb.service import CASES, Service
+from ctb.sample import DATE, PATH, morning, workbook
+from ctb.service import Service
 
 
 def run(seed, days, policy):
@@ -188,22 +193,10 @@ class ServiceTest(WithService):
             x.arrives += 2 + i % 5
         self.assertEqual(text, json.dumps([self.s.state(), self.s.summary(), self.s.supplier_history(), [self.s.part_details(i) for i in PARTS]]))
 
-    def test_timed_cases(self):
-        for i in range(len(CASES)):
-            c = self.s.case(i)
-            self.assertTrue(c["orders"])
-            r = self.s.submit(i, 30, [], [], [])
-            self.assertEqual(r["you"], r["nothing"])
-        with self.assertRaises(ValueError):
-            self.s.submit(0, 30, ["PO-none"], [], [])
-        self.assertEqual(len(self.s.timed_results()), len(CASES))
-
-    def test_restart_keeps_timed_results(self):
-        self.s.submit(0, 30, [], [], [])
+    def test_restart_clears_the_history(self):
         self.s.next_day()
         self.s.restart()
         self.assertEqual(self.s.state()["history"], [])
-        self.assertEqual(len(self.s.timed_results()), 1)
 
 
 def block(**k):
@@ -381,7 +374,7 @@ class ServerTest(WithService):
         super().tearDown()
 
     def call(self, path, body=None, **headers):
-        data = None if body is None else json.dumps(body).encode()
+        data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
         req = urllib.request.Request(f"http://{self.base}{path}", data, {"Content-Type": "application/json", **headers})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
@@ -391,9 +384,8 @@ class ServerTest(WithService):
                 return e.code, e.read()
 
     def test_pages_and_actions(self):
-        for p in ("/", "/api/state", "/api/results", "/api/timed", "/api/case/0"):
+        for p in ("/", "/api/state", "/api/results", "/sample-orders.xlsx"):
             self.assertEqual(self.call(p)[0], 200, p)
-        self.assertEqual(self.call("/api/case/99")[0], 404)
         self.assertEqual(self.call("/../plant.db")[0], 404)
         day = self.s.live.day
         self.assertEqual(self.call("/api/next-day", {})[0], 200)
@@ -407,11 +399,140 @@ class ServerTest(WithService):
         self.assertEqual(self.call("/api/next-day", {}, **{"Content-Type": "text/plain"})[0], 403)
         self.assertEqual(self.s.live.day, day)
 
+    def test_workbook_upload(self):
+        code, body = self.call("/api/your-data", PATH.read_bytes(), **{"Content-Type": server.XLSX})
+        r = json.loads(body)
+        self.assertEqual((code, r["ok"], len(r["decisions"])), (200, True, 3))
+        self.assertEqual(self.call("/api/your-data", PATH.read_bytes())[0], 403)
+        self.assertEqual(self.call("/api/your-data", PATH.read_bytes(), **{"Content-Type": server.XLSX, "Origin": "http://evil.example"})[0], 403)
+        self.assertFalse(json.loads(self.call("/api/your-data", b"hello", **{"Content-Type": server.XLSX})[1])["ok"])
+
     def test_chat_without_a_key_says_so(self):
         with mock.patch.object(assistant, "provider", return_value=None):
             code, body = self.call("/api/ask", {"question": "hi"})
         self.assertEqual(code, 502)
         self.assertIn(b"API key", body)
+
+
+class YourDataTest(unittest.TestCase):
+    """The Excel route must give the decisions the benchmark tested, and must not guess when a file is wrong."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.book = {k: [list(c) for _, c in rows] for k, rows in excel.read(PATH.read_bytes())[0].items()}
+        cls.base = yourdata.analyse(PATH.read_bytes())
+
+    def plan(self, **cells):
+        """Plan the sample file after changing cells, given as Sheet=[(row, heading, value)]."""
+        book = {k: [list(r) for r in rows] for k, rows in self.book.items()}
+        for sheet, edits in cells.items():
+            rows = book[sheet.replace("_", " ")]
+            for row, head, v in edits:
+                at = rows[0].index(head)
+                rows[row - 1] += [None] * (at + 1 - len(rows[row - 1]))
+                rows[row - 1][at] = v
+        return self.analyse(book)
+
+    @staticmethod
+    def analyse(book):
+        return yourdata.analyse(excel.write([(k, [12] * 12, rows) for k, rows in book.items()]), dt.date(2026, 10, 5))
+
+    def said(self, r, words):
+        self.assertTrue(any(words in x["where"] + ": " + x["what"] for x in r["problems"] + r["notes"]), (words, r["problems"], r["notes"]))
+
+    def test_same_decisions_as_the_tested_planner(self):
+        """Simulated mornings go out to a workbook and back, on every weekday. Every decision and date must match."""
+        mornings = decisions = 0
+        for seed in range(400, 420):
+            p, usual = Plant(seed), rush_policy(15)
+            while p.day < 130:
+                p.morning()
+                if p.day >= 30 and p.day % 9 == seed % 9 and p.orders:
+                    q, _, how = yourdata.load(workbook(p, DATE + dt.timedelta(mornings % 5)), DATE)
+                    (a, _, (cost, after)), (b, _, (cost2, after2)) = plan(p), plan(q, how)
+                    clean = lambda ds, day: [(d.kind, d.cost, round(d.avoids, 4), d.steps, [(h["order"], h["before"] - day, h["after"] - day, h["due"] - day) for h in d.helps]) for d in ds]
+                    self.assertEqual(clean(a, p.day), clean(b, 0))
+                    self.assertEqual({k: v[0] - p.day for k, v in after.items()}, {k: v[0] for k, v in after2.items()})
+                    self.assertAlmostEqual(cost, cost2, 2)
+                    mornings, decisions = mornings + 1, decisions + len(a)
+                p.afternoon(usual(p))
+        self.assertGreater(mornings, 200)      # the README says more than 200
+        self.assertGreater(decisions, 50)
+
+    def test_sample_file_and_page_are_up_to_date(self):
+        self.assertEqual(PATH.read_bytes(), workbook(morning()))
+        page = (PATH.parent / "index.html").read_text(encoding="utf-8")
+        data = json.JSONDecoder().raw_decode(page, page.index("window.DEMO=") + 12)[0]
+        for name in demo.CODE:
+            self.assertEqual(data["code"][name], (PATH.parent.parent / "ctb" / name).read_text(encoding="utf-8"), name)
+        self.assertEqual(base64.b64decode(data["sample"]), PATH.read_bytes())
+
+    def test_rewriting_changes_nothing(self):
+        self.assertTrue(self.base["ok"])
+        self.assertEqual(self.analyse(self.book), self.base)
+
+    def test_sap_headings_and_a_title_row(self):
+        names = {"Orders": {"Product": "Material", "Due date": "Basic fin. date", "Quantity": "Order quantity (GMEIN)"}, "Parts": {"Part": "Material", "On hand": "Unrestricted", "Supplier": "Vendor"},
+                 "Purchase orders": {"Purchase order": "Purchasing Document", "Part": "Material", "Open quantity": "Still to be delivered (qty)", "Promised date": "Delivery date"}, "BOM": {"Product": "Material", "Part": "Component", "Quantity per unit": "Comp. Qty (CUn)"}}
+        book = {k: [[names.get(k, {}).get(h, h) for h in rows[0]], *rows[1:]] for k, rows in self.book.items()}
+        self.assertEqual(self.analyse(book), self.base)
+        book["Orders"] = [["Open orders"], [None], *book["Orders"]]
+        self.assertEqual(self.analyse(book), self.base)
+
+    def test_unreadable_cells_stop_the_plan_and_name_the_row(self):
+        mg1 = next(i for i, r in enumerate(self.book["BOM"], 1) if r[0] == "MG1")
+        for cells, words in (({"Orders": [(3, "Quantity", "abc")]}, "Orders, row 3: “Quantity” should be a number"), ({"Orders": [(4, "Due date", "soon")]}, "Orders, row 4: “Due date” should be a date"),
+                             ({"Parts": [(5, "On hand", "12,5")]}, "Parts, row 5"), ({"Orders": [(2, "Order", None)]}, "“Order” is blank"), ({"Orders": [(9, "Assembly hours left", 1e300)]}, "too large"),
+                             ({"Orders": [(1, "Quantity", "Pieces")]}, "The column “Quantity” is missing"), ({"Orders": [(17, "Product", "ZZ")]}, "isn’t in the BOM sheet"), ({"BOM": [(mg1, "Part", "ZZ")]}, "isn’t in the Parts sheet")):
+            r = self.plan(**cells)
+            self.assertFalse(r["ok"], words)
+            self.said(r, words)
+        self.assertFalse(self.analyse({k: v for k, v in self.book.items() if k != "BOM"})["ok"])
+        for junk in (b"", b"hello", PATH.read_bytes()[:3000], bytes.fromhex("d0cf11e0a1b11ae1") + b"0" * 99):
+            self.assertFalse(yourdata.analyse(junk)["ok"])
+
+    def test_assumptions_are_stated(self):
+        self.said(self.plan(Parts=[(5, "On hand", None)]), "counted as 0")
+        self.said(self.plan(Orders=[(3, "Late charge per day", None)]), "2% of the order’s value")
+        self.said(self.plan(Purchase_orders=[(3, "Promised date", "09/30/2026"), (3, "Supplier confirmed date", None)]), "Ask the supplier")
+        self.said(self.analyse({k: v for k, v in self.book.items() if k != "Suppliers"}), "no delivery history")
+        self.said(self.plan(Orders=[(17, "Due date", dt.date(2027, 3, 1))]), "left out")
+
+    def test_numbers_dates_and_codes(self):
+        self.assertEqual([yourdata.number(x) for x in ("1,250.00", "$310", "5-", "(7)", "8%", "12,5", "abc", "1.250,00", "")], [1250, 310, -5, -7, 0.08, None, None, None, None])
+        day = dt.date(2026, 10, 9)
+        self.assertEqual({yourdata.date(x) for x in (46304, 46304.75, "2026-10-09", "10/9/2026", "09.10.2026", "Oct 9, 2026", "Fri, Oct 9, 2026", "2026-10-09 00:00:00", "20261009")}, {day})
+        self.assertEqual(yourdata.date(46304 - 1462, True), day)
+        self.assertEqual([yourdata.date(x) for x in ("soon", 12, True, "13/13/2026")], [None] * 4)
+        self.assertEqual(yourdata.key("0001234"), yourdata.key(1234))
+        sat = dt.date(2026, 10, 10)
+        self.assertEqual((yourdata.workday(sat), yourdata.workday(sat, True)), (yourdata.workday(day), yourdata.workday(day) + 1))
+
+    def test_part_of_a_metre(self):
+        """0.1 m three times is exactly 0.3 m, so a full shelf is never called a shortage."""
+        rows = lambda h, *r: [h.split("|"), *map(list, r)]
+        r = self.analyse({"Orders": rows("Order|Product|Quantity|Due date|Assembly hours left|Order value", ("1", "A", 3, 46304, 4, 1000)), "Parts": rows("Part|On hand", ("belt", 0.3)), "BOM": rows("Product|Part|Quantity per unit", ("A", "belt", 0.1)),
+                          "Purchase orders": rows("Purchase order|Part|Open quantity|Promised date"), "Settings": rows("Setting|Value", ("Assembly hours per working day", 8))})
+        self.assertEqual((r["ok"], r["late_before"], r["uncovered"]), (True, 0, []), r["problems"])
+
+    def test_quoted_rush_and_no_rush(self):
+        rushed = next(s["ref"] for d in self.base["decisions"] for s in d["steps"] if s["ref"])
+        row = next(i for i, r in enumerate(self.book["Purchase orders"], 1) if r[0] == rushed)
+        refs = lambda r: [s["ref"] for d in r["decisions"] for s in d["steps"]]
+        self.assertNotIn(rushed, refs(self.plan(Purchase_orders=[(row, "Can be rushed", "No")])))
+        self.assertNotIn(rushed, refs(self.plan(Purchase_orders=[(row, "Rush fee quoted", 90000)])))
+        cheap = self.plan(Purchase_orders=[(row, "Rush fee quoted", 10)])
+        self.assertEqual(next(s["cost"] for d in cheap["decisions"] for s in d["steps"] if s["ref"] == rushed), 10)
+
+    def test_downloaded_plan(self):
+        r = self.plan(Orders=[(2, "Order", "=1+1"), (3, "Order", "<b>x</b>")])
+        book, _ = excel.read(yourdata.report(r))
+        self.assertEqual(list(book), ["Do today", "Orders", "Build order", "Check your data"])
+        self.assertLessEqual({"=1+1", "<b>x</b>"}, {c[0] for _, c in book["Orders"]})
+        with zipfile.ZipFile(io.BytesIO(yourdata.report(r))) as z:
+            self.assertNotIn(b"<f>", b"".join(z.read(n) for n in z.namelist()))                 # no formulas, whatever was typed
+        self.assertEqual(round(sum(c[7] for _, c in book["Do today"] if isinstance(c[0], int))), round(r["spend"]))
+        self.assertEqual(len(book["Build order"]) - 1, len(r["sequence"]))
 
 
 if __name__ == "__main__":

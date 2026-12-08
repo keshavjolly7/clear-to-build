@@ -1,10 +1,9 @@
-"""Runs the live plant, its twin under usual practice, the approvals and the timed test."""
+"""Runs the live plant, its twin under usual practice, and the approvals."""
 from __future__ import annotations
 
 import json
 import pathlib
 import threading
-import time
 
 from .agent import (Decision, Projection, apply_plan, execute, expected_arrival, expected_slip, label, plan,
                     rush_policy, shortage_lines, title)
@@ -14,10 +13,6 @@ from .plant import PARTS, PRODUCTS, SUPPLIERS, Plant
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 USUAL = (15,)                  # usual practice as tuned in the benchmark: rush shortages on orders due within 15 days
 WARMUP = 60                    # both plants run the usual way this long, then until the first morning a fix would cost money
-CASES = ((7003, 78), (7011, 92), (7018, 85), (7024, 101), (7030, 74))   # frozen mornings for the timed test
-TEST_DAYS = 30
-
-
 SEED = 27                      # the plant whose 8-week saving is closest to the middle of 100 (python -m ctb.demo --pick)
 
 
@@ -258,69 +253,3 @@ class Service:
             flags["ideas"].append({"kind": d.kind, "cost": d.cost, "avoids": d.avoids, "steps": d.steps, "helps": d.helps, "reason": why[:400]})
             self.erp.put("flags", flags)
             return {"status": "waiting for a person to approve", "title": title(self.live, d), "cost": r["cost"], "late_cost_avoided": r["late_cost_avoided"]}
-
-    # ------------------------------------------------------------ the timed test: a person against the same morning
-    @staticmethod
-    def _case(no):
-        seed, day = CASES[no]
-        usual, p = rush_policy(20, trusting=True), Plant(seed)       # a planner who trusted promised dates leaves more to sort out
-        while p.day < day:
-            p.morning()
-            p.afternoon(usual(p))
-        p.morning()
-        p.sequence.sort(key=lambda o: (p.order(o).due, o))
-        p.cost = dict.fromkeys(p.cost, 0.0)
-        return p
-
-    def case(self, no):
-        p = self._case(no)
-        free, orders, short = dict(p.stock), [], set()
-        for o in p.waiting():
-            missing = []
-            for i, q in o.needs.items():
-                if free[i] < q:
-                    missing.append({"part": i, "name": PARTS[i].name, "short": q - free[i]})
-                    short.add(i)
-                free[i] = max(0, free[i] - q)
-            orders.append({"id": o.id, "product": PRODUCTS[o.product].name, "qty": o.qty, "hours": o.hours_left, "due": label(o.due), "days_left": o.due - p.day, "late_rate": o.late_rate, "missing": missing})
-        pos = [{"id": x.id, "part": x.part, "name": PARTS[x.part].name, "qty": x.qty, "date": label(x.known if x.known is not None else x.promised), "confirmed": x.known is not None,
-                "late": sum(d > 0 for d in p.slips[PARTS[x.part].supplier]), "seen": len(p.slips[PARTS[x.part].supplier]), "days_late": round(sum(p.slips[PARTS[x.part].supplier]) / max(1, sum(d > 0 for d in p.slips[PARTS[x.part].supplier])), 1),
-                "fee": p.rush_cost(x), "rushed": label(p.rush_day(x))} for x in p.pos if x.part in short and x.kind == "normal"]
-        buy = [{"part": i, "name": PARTS[i].name, "fixed": p.cfg.spot_fixed, "each": round(p.cfg.spot_premium * PARTS[i].price, 2), "date": label(p.day + p.cfg.spot_lead), "short": max(m["short"] for o in orders for m in o["missing"] if m["part"] == i)}
-               for i in sorted(short) if PARTS[i].spot]
-        return {"case": no, "of": len(CASES), "today": label(p.day), "hours_per_day": p.cfg.hours_per_day, "crew_hours": p.cfg.crew_hours, "orders": orders, "pos": pos, "buy": buy}
-
-    @staticmethod
-    def _play_out(p):
-        """Let the plan run against the suppliers' real deliveries with nobody stepping in again."""
-        for i in range(TEST_DAYS):
-            if i:
-                p.morning()
-            p.afternoon()
-        return {**{k: round(v, 2) for k, v in p.cost.items()}, "total": round(p.total(), 2)}
-
-    def submit(self, no, seconds, rush, buy, first):
-        base = self._case(no)
-        mine, agent, nothing = base.clone(), base.clone(), base.clone()
-        ids = {x.id for x in mine.pos if x.kind == "normal"}
-        if not set(rush) <= ids or len(set(rush)) != len(rush):
-            raise ValueError("Unknown purchase order")
-        for x in rush:
-            mine.rush(x)
-        for b in buy:
-            mine.spot(b["part"], int(b["qty"]))
-        first = [i for i in first if i in mine.sequence]
-        mine.sequence = first + [i for i in mine.sequence if i not in first]
-        t = time.perf_counter()
-        found = plan(agent)[0]
-        took = time.perf_counter() - t
-        titles = [title(agent, d) for d in found]
-        for d in found:
-            execute(agent, d)
-        out = {"you": self._play_out(mine), "agent": self._play_out(agent), "nothing": self._play_out(nothing), "agent_seconds": round(took, 3), "agent_plan": titles}
-        with self.lock, self.erp.db:
-            self.erp.db.execute("insert into timed_test(case_no,seconds,body) values(?,?,?)", (no, float(seconds), json.dumps(out)))
-        return {**out, "seconds": round(float(seconds), 1)}
-
-    def timed_results(self):
-        return [{"case": r["case_no"] + 1, "seconds": r["seconds"], **json.loads(r["body"])} for r in self.erp.db.execute("select * from timed_test order by id")]

@@ -131,6 +131,11 @@ def unit_demand():
     return {p: sum(x.mix * x.bom.get(p, 0) for x in PRODUCTS.values()) for p in PARTS}
 
 
+def label(day):
+    """Working day 62 is Wednesday of week 13."""
+    return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri')[day % 5]} wk {day // 5 + 1}"
+
+
 AVG_QTY = 2.5                         # order sizes are 1 to 4
 CUSTOMERS = 24
 
@@ -149,6 +154,9 @@ class Plant:
     cost: dict = field(default_factory=lambda: {"late": 0.0, "rush": 0.0, "spot": 0.0})
     actions: int = 0
     counter: int = 1000
+    parts = PARTS                     # a planner's own data replaces these three (see yourdata.py)
+    horizon = 90                      # working days the planning code looks ahead
+    label = staticmethod(label)
 
     def __post_init__(self):
         if not self.stock:
@@ -230,7 +238,7 @@ class Plant:
 
     # -- what a planner can do about a shortage
     def rush_cost(self, po):
-        return round(self.cfg.rush_fixed + self.cfg.rush_share * po.qty * PARTS[po.part].price, 2)
+        return round(self.cfg.rush_fixed + self.cfg.rush_share * po.qty * self.parts[po.part].price, 2)
 
     def rush_day(self, po):
         left = (po.known if po.known is not None else po.promised) - self.day
@@ -238,7 +246,7 @@ class Plant:
 
     def spot_cost(self, part, qty):
         """Only the extra paid over the normal price: the parts themselves get used either way."""
-        return round(self.cfg.spot_fixed + self.cfg.spot_premium * qty * PARTS[part].price, 2)
+        return round(self.cfg.spot_fixed + self.cfg.spot_premium * qty * self.parts[part].price, 2)
 
     def rush(self, po_id):
         po = next(p for p in self.pos if p.id == po_id)
