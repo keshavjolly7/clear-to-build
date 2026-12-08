@@ -1,6 +1,6 @@
 """Builds the shareable demo: one self-contained page that replays a recorded run.
 
-    python -m ctb.demo            record the plant and write demo/clear-to-build-demo.html
+    python -m ctb.demo            record the plant and write docs/index.html, which GitHub Pages serves
     python -m ctb.demo --pick     show how the plant was picked (the middle one of 100, by saving)
 """
 from __future__ import annotations
@@ -57,7 +57,7 @@ def main():
     data = json.dumps({"states": record(), "results": results}, separators=(",", ":")).replace("</", "<" + chr(92) + "/")
     page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert page.count("/*DEMO*/") == 1
-    out = ROOT / "demo" / "clear-to-build-demo.html"
+    out = ROOT / "docs" / "index.html"
     out.parent.mkdir(exist_ok=True)
     out.write_text(page.replace("/*DEMO*/", "window.DEMO=" + data), encoding="utf-8")
     print(f"wrote {out} ({out.stat().st_size / 1024:.0f} KB)")

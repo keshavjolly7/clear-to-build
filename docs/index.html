@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clear to Build</title>
+<meta name="description" content="An agent that decides what to do when parts are late. In simulation, shortages cost 34% less than with usual practice.">
 <meta name="claude:search" content="A part-shortage decision agent for a simulated conveyor manufacturer. Step through the working week, approve rush orders, distributor purchases and build-order changes, and compare the running cost with usual practice. A results page shows costs across 200 simulated plants. Also: production scheduling, MRP, clear-to-build, expediting dashboard.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <style>
@@ -311,7 +312,7 @@ document.addEventListener('pointermove', e => {
   const t = e.target.closest?.('[data-tip]'), tip = $('#tip'); tip.hidden = !t; if (!t) return;
   tip.innerHTML = t.dataset.tip.split('|').map(esc).join('<br>'); tip.style.left = Math.min(e.clientX + 14, innerWidth - 230) + 'px'; tip.style.top = e.clientY + 14 + 'px';
 });
-if (DEMO) { $('#tabs a[href="#time"]').remove(); $('#sim').textContent = 'Recorded demo, simulated plant'; }
+if (DEMO) { $('#tabs a[href="#time"]').remove(); $('#tabs').insertAdjacentHTML('beforeend', '<a href="https://github.com/keshavjolly7/clear-to-build">Code</a>'); $('#sim').textContent = 'Recorded demo, simulated plant'; }
 show();
 </script>
 </body>

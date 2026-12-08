@@ -6,6 +6,8 @@ An agent that decides what to do when parts are late: which customer orders to b
 
 > The plant is simulated. Its prices, lead times and supplier delays are assumptions, not a company's records.
 
+**[Try the demo in your browser](https://keshavjolly7.github.io/clear-to-build/)**. It replays a recorded run, with nothing to install.
+
 ![The app on a morning with three decisions to approve](docs/today.png)
 
 ## The problem
@@ -94,7 +96,7 @@ Run it again with `python -m ctb.benchmark` (about 3 minutes on a 20-core comput
 | `ctb/service.py` | Approvals, the comparison plant, and the timed test |
 | `ctb/assistant.py` | The AI chat (Gemini or Claude) and its look-ups |
 | `ctb/server.py`, `web/index.html` | The local app |
-| `ctb/demo.py` | Builds the one-file recorded demo in `demo/` |
+| `ctb/demo.py` | Builds the recorded demo page, `docs/index.html` |
 
 Run the tests with `python -m unittest tests.test_all`.
 
