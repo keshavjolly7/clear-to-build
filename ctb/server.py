@@ -49,6 +49,8 @@ def make_handler(service):
                 return self.send(json.loads(RESULTS.read_text()) if RESULTS.exists() else {})
             if path == "/sample-orders.xlsx":
                 return self.send((ROOT / "docs" / "sample-orders.xlsx").read_bytes(), kind=XLSX)
+            if path == "/sample-datacenter.xlsx":
+                return self.send((ROOT / "docs" / "sample-datacenter.xlsx").read_bytes(), kind=XLSX)
             self.send({"error": "Not found"}, 404)
 
         def do_POST(self):

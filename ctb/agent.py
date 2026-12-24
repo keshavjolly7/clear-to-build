@@ -1,4 +1,6 @@
-"""The decision agent: which orders will be late, why, and which fix is worth its price.
+"""The deterministic planner: which orders will be late, why, and which fix is worth its price.
+
+This is greedy local search, not a learned policy. The chat in assistant.py can explain a plan; it does not choose one.
 
 Each morning it
   1. projects a finish date for every open order from stock, purchase orders and assembly hours,

@@ -1,7 +1,8 @@
-"""The AI assistant: answers questions about the plan and can suggest fixes. Works with a Gemini or a Claude key.
+"""The grounded AI copilot: answers questions about the plan and can suggest fixes. Works with a Gemini or a Claude key.
 
-The model chooses which look-ups to make. The figures come from the planning code, never from the model, and the
-assistant has no tool that spends money or changes an order: its ideas join the approval list like any other.
+Math decides, the copilot explains, a person approves. The model chooses which look-ups to make. The figures come
+from the planning code, never from the model, and the assistant has no tool that spends money or changes an order:
+its ideas join the approval list like any other.
 """
 from __future__ import annotations
 

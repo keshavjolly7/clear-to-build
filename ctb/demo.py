@@ -11,6 +11,7 @@ import statistics
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+from .datacenter import PATH as DATACENTER
 from .sample import PATH as SAMPLE
 from .service import ROOT, SEED, Service
 
@@ -58,7 +59,8 @@ def main():
     results = json.loads((ROOT / "results" / "results.json").read_text())
     results.pop("per_plant", None)
     code = {n: (ROOT / "ctb" / n).read_text(encoding="utf-8") for n in CODE}
-    data = json.dumps({"states": record(), "results": results, "code": code, "sample": base64.b64encode(SAMPLE.read_bytes()).decode()}, separators=(",", ":")).replace("</", "<" + chr(92) + "/")
+    data = json.dumps({"states": record(), "results": results, "code": code, "sample": base64.b64encode(SAMPLE.read_bytes()).decode(),
+                       "datacenter": base64.b64encode(DATACENTER.read_bytes()).decode()}, separators=(",", ":")).replace("</", "<" + chr(92) + "/")
     page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     assert page.count("/*DEMO*/") == 1
     out = ROOT / "docs" / "index.html"

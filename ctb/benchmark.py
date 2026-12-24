@@ -1,4 +1,8 @@
-"""Runs the same simulated plant under different policies and compares what each one cost."""
+"""Runs the same simulated plant under different policies and compares what each one cost.
+
+    python -m ctb.benchmark           full 200-plant test, writes results/results.json
+    python -m ctb.benchmark --quick   20-plant smoke check, writes results/results-quick.json
+"""
 from __future__ import annotations
 
 import argparse
@@ -74,13 +78,19 @@ def sweep(pool, policies, seeds, cfg):
 
 
 WINDOWS, CHECKS, FIRST = (4, 7, 10, 15, 20, 30), (0.5, 1.0, 2.0, 4.0), ("due", "urgent")
-USUAL = {                         # three ways planners work without the agent, each with the setups it may choose from
+USUAL = {                         # three ways planners work without the decision engine, each with the setups it may choose from
     "wait": [("wait", r) for r in (True, False)],
     "rush": [("rush", w, None, f) for w in WINDOWS for f in FIRST],
     "careful": [("careful", w, c, f) for w in WINDOWS for c in CHECKS for f in FIRST],
 }
 AGENT = [("agent", m) for m in (1.0, 1.25, 1.5, 2.0, 3.0)]
 TRUSTING = [("trusting", w) for w in WINDOWS]
+# Settings already chosen on the 40 tuning plants in the full test. The smoke check reuses them.
+QUICK_TEST = range(8000, 8020)    # 20 of the 200 headline plants
+QUICK_CHOSEN = {"wait": ("wait", True), "rush": ("rush", 15, None, "due"),
+                "careful": ("careful", 10, 4.0, "due"), "agent": ("agent", 1.0)}
+RESULTS = pathlib.Path(__file__).parent.parent / "results"
+FULL_OUT, QUICK_OUT = RESULTS / "results.json", RESULTS / "results-quick.json"
 
 
 def best(pool, groups, cfg):
@@ -89,37 +99,61 @@ def best(pool, groups, cfg):
     return {k: min(g, key=res.get) for k, g in groups.items()}
 
 
+def quick(pool, out_path):
+    """Typical plant only, 20 seeds, published settings. A smoke check, not the headline."""
+    chosen = dict(QUICK_CHOSEN)
+    res = sweep(pool, list(chosen.values()), QUICK_TEST, {})
+    rows = {k: res[p] for k, p in chosen.items()}
+    r = {k: summarise(v) for k, v in rows.items()}
+    usual = min(USUAL, key=lambda k: r[k]["total"])
+    r.update(chosen={k: list(v) for k, v in chosen.items()}, usual=usual, vs_usual=compare(rows[usual], rows["agent"]))
+    out = {"smoke_check": True, "headline": False,
+           "note": "Smoke check on 20 plants with the settings already chosen in the full test. Not the headline result.",
+           "plants": len(QUICK_TEST), "weeks": DAYS // 5, "seeds": [QUICK_TEST.start, QUICK_TEST.stop - 1],
+           "scenarios": {"Typical": r},
+           "per_plant": {"usual": [round(x["total"]) for x in rows[usual]], "agent": [round(x["total"]) for x in rows["agent"]]}}
+    print(f"{'Typical (quick)':28}", *(f"{k} ${r[k]['total']:,.0f} {r[k]['on_time']:.1%}" for k in chosen),
+          f"| vs {usual} {chosen[usual][1:]}: {r['vs_usual']['share']:.0%} less, cheaper in {r['vs_usual']['wins']:.1%}", flush=True)
+    print("smoke check only: 20 plants, not the 200-plant headline in results/results.json", flush=True)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--out", default=str(pathlib.Path(__file__).parent.parent / "results" / "results.json"))
+    ap.add_argument("--out", default=None)
+    ap.add_argument("--quick", action="store_true", help="Smoke check on 20 plants. Writes results/results-quick.json. Not the headline.")
     a = ap.parse_args()
+    out_path = pathlib.Path(a.out) if a.out else (QUICK_OUT if a.quick else FULL_OUT)
     t0 = time.time()
     with ProcessPoolExecutor() as pool:
-        tuned = best(pool, {"agent": AGENT, "trusting": TRUSTING}, {})
-        agent, m = tuned["agent"], tuned["agent"][1]
-        print("chosen on the typical plant and kept for every situation:", agent)
-        out = {"plants": len(TEST), "weeks": DAYS // 5, "scenarios": {}}
-        for name, cfg in SCENARIOS.items():
-            # the usual ways are set up again for each situation, as a planner there would do. The agent is not.
-            chosen = {**best(pool, USUAL, cfg), "agent": agent}
-            res = sweep(pool, list(chosen.values()), TEST, cfg)
-            rows = {k: res[p] for k, p in chosen.items()}
-            r = {k: summarise(v) for k, v in rows.items()}
-            usual = min(USUAL, key=lambda k: r[k]["total"])          # the agent is measured against the cheapest of the three
-            r.update(chosen={k: list(v) for k, v in chosen.items()}, usual=usual, vs_usual=compare(rows[usual], rows["agent"]))
-            out["scenarios"][name] = r
-            print(f"{name:28}", *(f"{k} ${r[k]['total']:,.0f} {r[k]['on_time']:.1%}" for k in chosen),
-                  f"| vs {usual} {chosen[usual][1:]}: {r['vs_usual']['share']:.0%} less, cheaper in {r['vs_usual']['wins']:.1%}", flush=True)
-            if name == "Typical":
-                extra = sweep(pool, [("fixed_order", m), ("next_day", m), tuned["trusting"]], TEST, cfg)
-                for (kind, _), v in extra.items():
-                    out[kind] = summarise(v)
-                    print(f"  {kind}: ${out[kind]['total']:,.0f}", flush=True)
-                out["trusting"]["agent_saves"] = compare(extra[tuned["trusting"]], rows["agent"])["share"]
-                out["per_plant"] = {"usual": [round(x["total"]) for x in rows[usual]], "agent": [round(x["total"]) for x in rows["agent"]]}
-    pathlib.Path(a.out).parent.mkdir(exist_ok=True)
-    pathlib.Path(a.out).write_text(json.dumps(out, indent=1))
-    print(f"wrote {pathlib.Path(a.out).name} in {time.time() - t0:.0f}s")
+        if a.quick:
+            out = quick(pool, out_path)
+        else:
+            tuned = best(pool, {"agent": AGENT, "trusting": TRUSTING}, {})
+            agent, m = tuned["agent"], tuned["agent"][1]
+            print("chosen on the typical plant and kept for every situation:", agent)
+            out = {"plants": len(TEST), "weeks": DAYS // 5, "scenarios": {}}
+            for name, cfg in SCENARIOS.items():
+                # the usual ways are set up again for each situation, as a planner there would do. The decision engine is not.
+                chosen = {**best(pool, USUAL, cfg), "agent": agent}
+                res = sweep(pool, list(chosen.values()), TEST, cfg)
+                rows = {k: res[p] for k, p in chosen.items()}
+                r = {k: summarise(v) for k, v in rows.items()}
+                usual = min(USUAL, key=lambda k: r[k]["total"])          # measured against the cheapest of the three
+                r.update(chosen={k: list(v) for k, v in chosen.items()}, usual=usual, vs_usual=compare(rows[usual], rows["agent"]))
+                out["scenarios"][name] = r
+                print(f"{name:28}", *(f"{k} ${r[k]['total']:,.0f} {r[k]['on_time']:.1%}" for k in chosen),
+                      f"| vs {usual} {chosen[usual][1:]}: {r['vs_usual']['share']:.0%} less, cheaper in {r['vs_usual']['wins']:.1%}", flush=True)
+                if name == "Typical":
+                    extra = sweep(pool, [("fixed_order", m), ("next_day", m), tuned["trusting"]], TEST, cfg)
+                    for (kind, _), v in extra.items():
+                        out[kind] = summarise(v)
+                        print(f"  {kind}: ${out[kind]['total']:,.0f}", flush=True)
+                    out["trusting"]["agent_saves"] = compare(extra[tuned["trusting"]], rows["agent"])["share"]
+                    out["per_plant"] = {"usual": [round(x["total"]) for x in rows[usual]], "agent": [round(x["total"]) for x in rows["agent"]]}
+    out_path.parent.mkdir(exist_ok=True)
+    out_path.write_text(json.dumps(out, indent=1))
+    print(f"wrote {out_path.name} in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":
