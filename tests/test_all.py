@@ -13,12 +13,12 @@ import zipfile
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
-from ctb import assistant, demo, excel, server, yourdata
+from ctb import assistant, datacenter, demo, excel, kpis, server, yourdata
 from ctb.agent import agent_policy, execute, plan, rush_policy, wait_policy
-from ctb.benchmark import compare
+from ctb.benchmark import QUICK_OUT, compare
 from ctb.plant import PARTS, Plant
 from ctb.sample import DATE, PATH, morning, workbook
-from ctb.service import Service
+from ctb.service import ROOT, Service
 
 
 def run(seed, days, policy):
@@ -384,7 +384,7 @@ class ServerTest(WithService):
                 return e.code, e.read()
 
     def test_pages_and_actions(self):
-        for p in ("/", "/api/state", "/api/results", "/sample-orders.xlsx"):
+        for p in ("/", "/api/state", "/api/results", "/sample-orders.xlsx", "/sample-datacenter.xlsx"):
             self.assertEqual(self.call(p)[0], 200, p)
         self.assertEqual(self.call("/../plant.db")[0], 404)
         day = self.s.live.day
@@ -469,6 +469,8 @@ class YourDataTest(unittest.TestCase):
         for name in demo.CODE:
             self.assertEqual(data["code"][name], (PATH.parent.parent / "ctb" / name).read_text(encoding="utf-8"), name)
         self.assertEqual(base64.b64decode(data["sample"]), PATH.read_bytes())
+        self.assertEqual(unpacked(datacenter.PATH.read_bytes()), unpacked(datacenter.workbook()))
+        self.assertEqual(base64.b64decode(data["datacenter"]), datacenter.PATH.read_bytes())
 
     def test_rewriting_changes_nothing(self):
         self.assertTrue(self.base["ok"])
@@ -536,6 +538,67 @@ class YourDataTest(unittest.TestCase):
             self.assertNotIn(b"<f>", b"".join(z.read(n) for n in z.namelist()))                 # no formulas, whatever was typed
         self.assertEqual(round(sum(c[7] for _, c in book["Do today"] if isinstance(c[0], int))), round(r["spend"]))
         self.assertEqual(len(book["Build order"]) - 1, len(r["sequence"]))
+
+
+class DatacenterSampleTest(unittest.TestCase):
+    def test_synthetic_long_lead_workbook_plans(self):
+        data = datacenter.PATH.read_bytes()
+        book, _ = excel.read(data)
+        readme = " ".join(str(c) for _, row in book["Read me"] for c in row if c)
+        self.assertIn("SYNTHETIC DATA", readme)
+        orders = [r for _, r in book["Orders"][1:] if r and r[0]]
+        self.assertGreaterEqual(len(orders), 20)
+        self.assertLessEqual(len(orders), 30)
+        names = " ".join(str(r[1]) for _, r in book["Parts"][1:] if r and r[1]).lower()
+        for word in ("switchgear", "chiller", "generator", "ups", "busway"):
+            self.assertIn(word, names)
+        leads = [r[5] for _, r in book["Parts"][1:] if r and isinstance(r[5], (int, float))]
+        self.assertGreaterEqual(min(leads), 50)
+        self.assertGreaterEqual(max(leads), 120)
+        plan = yourdata.analyse(data, datacenter.DATE)
+        self.assertTrue(plan["ok"], plan.get("problems"))
+        self.assertEqual(plan["open"], len(orders))
+        self.assertGreater(plan["late_before"], 0)
+
+
+class SqlKpiTest(unittest.TestCase):
+    def test_queries_run_on_the_practice_erp_and_skip_hidden_dates(self):
+        files = kpis.queries()
+        self.assertGreaterEqual(len(files), 5)
+        self.assertLessEqual(len(files), 6)
+        for path in files:
+            text = path.read_text(encoding="utf-8").lower()
+            self.assertNotRegex(text, r"\bfrom\s+sim_delivery\b|\bjoin\s+sim_delivery\b", path.name)
+        payload = kpis.collect()
+        self.assertEqual(payload["shipped_orders"], payload["queries"]["01_otif.sql"]["result"][0]["shipped_orders"])
+        self.assertGreater(payload["queries"]["01_otif.sql"]["result"][0]["shipped_orders"], 0)
+        self.assertEqual(payload["queries"]["03_abc_xyz.sql"]["rows"], 11)
+        self.assertGreater(payload["queries"]["04_open_po_aging.sql"]["rows"], 0)
+        self.assertEqual(payload["queries"]["05_supplier_lateness.sql"]["rows"], 6)
+        self.assertEqual(payload["queries"]["06_inventory_vs_open_demand.sql"]["rows"], 11)
+        self.assertGreater(payload["queries"]["02_shortage_root_cause.sql"]["rows"], 0)
+
+
+class QuickBenchmarkTest(unittest.TestCase):
+    def test_quick_mode_writes_a_smoke_check_and_leaves_the_headline_file_alone(self):
+        headline = ROOT / "results" / "results.json"
+        before = headline.read_bytes()
+        from concurrent.futures import ProcessPoolExecutor
+        from ctb.benchmark import quick
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "quick.json"
+            with ProcessPoolExecutor() as pool:
+                data = quick(pool, out)
+            out.write_text(json.dumps(data))
+            data = json.loads(out.read_text())
+        self.assertEqual(headline.read_bytes(), before)
+        self.assertTrue(data["smoke_check"])
+        self.assertFalse(data["headline"])
+        self.assertEqual(data["plants"], 20)
+        self.assertIn("Typical", data["scenarios"])
+        self.assertEqual(QUICK_OUT.name, "results-quick.json")
+        self.assertIn("saving", data["scenarios"]["Typical"]["vs_usual"])
+        self.assertIn("low", data["scenarios"]["Typical"]["vs_usual"])
 
 
 if __name__ == "__main__":

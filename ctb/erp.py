@@ -1,7 +1,7 @@
 """The practice ERP: a SQLite database whose tables and columns follow ERPNext's documents.
 
 The simulated suppliers' real delivery dates are kept apart in `sim_delivery`. A real ERP has no such table,
-and neither the agent nor the assistant reads it.
+and neither the planner nor the assistant reads it.
 """
 from __future__ import annotations
 

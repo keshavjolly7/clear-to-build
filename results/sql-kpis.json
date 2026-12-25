@@ -1,0 +1,638 @@
+{
+ "source": "practice ERP after 120 working days of wait-for-parts on seed 27",
+ "reproduce": "python -m ctb.kpis",
+ "plant": "live",
+ "seed": 27,
+ "day": 120,
+ "open_orders": 14,
+ "shipped_orders": 98,
+ "queries": {
+  "01_otif.sql": {
+   "file": "sql/01_otif.sql",
+   "rows": 1,
+   "result": [
+    {
+     "shipped_orders": 98,
+     "on_time_orders": 86,
+     "otif_pct": 87.8,
+     "avg_days_late_when_late": 3.42
+    }
+   ]
+  },
+  "02_shortage_root_cause.sql": {
+   "file": "sql/02_shortage_root_cause.sql",
+   "rows": 11,
+   "result": [
+    {
+     "work_order": "WO-107C",
+     "production_item": "BC6",
+     "expected_delivery_day": 118,
+     "blocking_part": "GM-150",
+     "blocking_part_name": "Gearmotor, 1.5 kW",
+     "qty_needed": 4.0,
+     "on_hand": 3.0,
+     "cum_needed": 4.0,
+     "uncovered": 1.0
+    },
+    {
+     "work_order": "WO-108C",
+     "production_item": "BC6",
+     "expected_delivery_day": 119,
+     "blocking_part": "GM-150",
+     "blocking_part_name": "Gearmotor, 1.5 kW",
+     "qty_needed": 4.0,
+     "on_hand": 3.0,
+     "cum_needed": 8.0,
+     "uncovered": 5.0
+    },
+    {
+     "work_order": "WO-106A",
+     "production_item": "BC6",
+     "expected_delivery_day": 124,
+     "blocking_part": "GM-150",
+     "blocking_part_name": "Gearmotor, 1.5 kW",
+     "qty_needed": 4.0,
+     "on_hand": 3.0,
+     "cum_needed": 12.0,
+     "uncovered": 9.0
+    },
+    {
+     "work_order": "WO-112A",
+     "production_item": "BC6",
+     "expected_delivery_day": 128,
+     "blocking_part": "GM-150",
+     "blocking_part_name": "Gearmotor, 1.5 kW",
+     "qty_needed": 2.0,
+     "on_hand": 3.0,
+     "cum_needed": 14.0,
+     "uncovered": 11.0
+    },
+    {
+     "work_order": "WO-116B",
+     "production_item": "RC3",
+     "expected_delivery_day": 128,
+     "blocking_part": "GM-075",
+     "blocking_part_name": "Gearmotor, 0.75 kW",
+     "qty_needed": 3.0,
+     "on_hand": 1.0,
+     "cum_needed": 3.0,
+     "uncovered": 2.0
+    },
+    {
+     "work_order": "WO-109B",
+     "production_item": "BC6",
+     "expected_delivery_day": 129,
+     "blocking_part": "GM-150",
+     "blocking_part_name": "Gearmotor, 1.5 kW",
+     "qty_needed": 4.0,
+     "on_hand": 3.0,
+     "cum_needed": 18.0,
+     "uncovered": 15.0
+    },
+    {
+     "work_order": "WO-118A",
+     "production_item": "BC3",
+     "expected_delivery_day": 130,
+     "blocking_part": "GM-075",
+     "blocking_part_name": "Gearmotor, 0.75 kW",
+     "qty_needed": 4.0,
+     "on_hand": 1.0,
+     "cum_needed": 7.0,
+     "uncovered": 6.0
+    },
+    {
+     "work_order": "WO-116C",
+     "production_item": "RC3",
+     "expected_delivery_day": 132,
+     "blocking_part": "GM-075",
+     "blocking_part_name": "Gearmotor, 0.75 kW",
+     "qty_needed": 1.0,
+     "on_hand": 1.0,
+     "cum_needed": 8.0,
+     "uncovered": 7.0
+    },
+    {
+     "work_order": "WO-115B",
+     "production_item": "RC3",
+     "expected_delivery_day": 133,
+     "blocking_part": "GM-075",
+     "blocking_part_name": "Gearmotor, 0.75 kW",
+     "qty_needed": 2.0,
+     "on_hand": 1.0,
+     "cum_needed": 10.0,
+     "uncovered": 9.0
+    },
+    {
+     "work_order": "WO-114A",
+     "production_item": "RC3",
+     "expected_delivery_day": 134,
+     "blocking_part": "GM-075",
+     "blocking_part_name": "Gearmotor, 0.75 kW",
+     "qty_needed": 3.0,
+     "on_hand": 1.0,
+     "cum_needed": 13.0,
+     "uncovered": 12.0
+    },
+    {
+     "work_order": "WO-119A",
+     "production_item": "MG1",
+     "expected_delivery_day": 136,
+     "blocking_part": "GM-075",
+     "blocking_part_name": "Gearmotor, 0.75 kW",
+     "qty_needed": 6.0,
+     "on_hand": 1.0,
+     "cum_needed": 19.0,
+     "uncovered": 18.0
+    }
+   ]
+  },
+  "03_abc_xyz.sql": {
+   "file": "sql/03_abc_xyz.sql",
+   "rows": 11,
+   "result": [
+    {
+     "item_code": "SF-300",
+     "item_name": "Side frame, 3 m",
+     "qty_used": 829.0,
+     "usage_value": 106112.0,
+     "cumulative_value_pct": 21.8,
+     "abc": "A",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 34.54,
+     "demand_cv": 0.537,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "RL-050",
+     "item_name": "Drive roller, 50 mm",
+     "qty_used": 6330.0,
+     "usage_value": 91785.0,
+     "cumulative_value_pct": 40.7,
+     "abc": "A",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 263.75,
+     "demand_cv": 0.533,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "GM-075",
+     "item_name": "Gearmotor, 0.75 kW",
+     "qty_used": 219.0,
+     "usage_value": 67890.0,
+     "cumulative_value_pct": 54.6,
+     "abc": "A",
+     "weeks_with_demand": 19,
+     "mean_week_qty": 11.53,
+     "demand_cv": 0.472,
+     "xyz": "X"
+    },
+    {
+     "item_code": "GM-150",
+     "item_name": "Gearmotor, 1.5 kW",
+     "qty_used": 114.0,
+     "usage_value": 53010.0,
+     "cumulative_value_pct": 65.5,
+     "abc": "A",
+     "weeks_with_demand": 18,
+     "mean_week_qty": 6.33,
+     "demand_cv": 0.609,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "LG-SET",
+     "item_name": "Leg set",
+     "qty_used": 676.0,
+     "usage_value": 43264.0,
+     "cumulative_value_pct": 74.4,
+     "abc": "A",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 28.17,
+     "demand_cv": 0.532,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "BT-600",
+     "item_name": "PVC belt, 600 mm (m)",
+     "qty_used": 1931.0,
+     "usage_value": 42482.0,
+     "cumulative_value_pct": 83.2,
+     "abc": "B",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 80.46,
+     "demand_cv": 0.697,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "RL-089",
+     "item_name": "Head pulley, 89 mm",
+     "qty_used": 386.0,
+     "usage_value": 37056.0,
+     "cumulative_value_pct": 90.8,
+     "abc": "B",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 16.08,
+     "demand_cv": 0.605,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "VF-110",
+     "item_name": "Speed drive, 1.5 kW",
+     "qty_used": 65.0,
+     "usage_value": 18525.0,
+     "cumulative_value_pct": 94.6,
+     "abc": "B",
+     "weeks_with_demand": 17,
+     "mean_week_qty": 3.82,
+     "demand_cv": 0.468,
+     "xyz": "X"
+    },
+    {
+     "item_code": "BR-205",
+     "item_name": "Flange bearing, 25 mm",
+     "qty_used": 1332.0,
+     "usage_value": 12254.4,
+     "cumulative_value_pct": 97.1,
+     "abc": "C",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 55.5,
+     "demand_cv": 0.503,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "PE-018",
+     "item_name": "Photo-eye sensor",
+     "qty_used": 270.0,
+     "usage_value": 11070.0,
+     "cumulative_value_pct": 99.4,
+     "abc": "C",
+     "weeks_with_demand": 23,
+     "mean_week_qty": 11.74,
+     "demand_cv": 0.72,
+     "xyz": "Y"
+    },
+    {
+     "item_code": "HW-KIT",
+     "item_name": "Fastener kit",
+     "qty_used": 509.0,
+     "usage_value": 3054.0,
+     "cumulative_value_pct": 100.0,
+     "abc": "C",
+     "weeks_with_demand": 24,
+     "mean_week_qty": 21.21,
+     "demand_cv": 0.494,
+     "xyz": "X"
+    }
+   ]
+  },
+  "04_open_po_aging.sql": {
+   "file": "sql/04_open_po_aging.sql",
+   "rows": 12,
+   "result": [
+    {
+     "purchase_order": "PO-1065",
+     "supplier": "S1",
+     "item_code": "GM-150",
+     "qty": 12,
+     "placed_day": 104,
+     "promised_day": 122,
+     "confirmed_day": 122,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 16,
+     "days_to_promise": 2,
+     "aging_bucket": "due this week"
+    },
+    {
+     "purchase_order": "PO-1073",
+     "supplier": "S1",
+     "item_code": "GM-075",
+     "qty": 28,
+     "placed_day": 108,
+     "promised_day": 123,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 12,
+     "days_to_promise": 3,
+     "aging_bucket": "due this week"
+    },
+    {
+     "purchase_order": "PO-1074",
+     "supplier": "S1",
+     "item_code": "GM-150",
+     "qty": 12,
+     "placed_day": 108,
+     "promised_day": 126,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 12,
+     "days_to_promise": 6,
+     "aging_bucket": "open"
+    },
+    {
+     "purchase_order": "PO-1076",
+     "supplier": "S5",
+     "item_code": "VF-110",
+     "qty": 9,
+     "placed_day": 111,
+     "promised_day": 127,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 9,
+     "days_to_promise": 7,
+     "aging_bucket": "open"
+    },
+    {
+     "purchase_order": "PO-1077",
+     "supplier": "S6",
+     "item_code": "SF-300",
+     "qty": 92,
+     "placed_day": 112,
+     "promised_day": 124,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 8,
+     "days_to_promise": 4,
+     "aging_bucket": "due this week"
+    },
+    {
+     "purchase_order": "PO-1078",
+     "supplier": "S6",
+     "item_code": "LG-SET",
+     "qty": 76,
+     "placed_day": 114,
+     "promised_day": 124,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 6,
+     "days_to_promise": 4,
+     "aging_bucket": "due this week"
+    },
+    {
+     "purchase_order": "PO-1079",
+     "supplier": "S2",
+     "item_code": "RL-089",
+     "qty": 44,
+     "placed_day": 115,
+     "promised_day": 127,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 5,
+     "days_to_promise": 7,
+     "aging_bucket": "open"
+    },
+    {
+     "purchase_order": "PO-1081",
+     "supplier": "S3",
+     "item_code": "BT-600",
+     "qty": 203,
+     "placed_day": 116,
+     "promised_day": 125,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 4,
+     "days_to_promise": 5,
+     "aging_bucket": "due this week"
+    },
+    {
+     "purchase_order": "PO-1082",
+     "supplier": "S4",
+     "item_code": "BR-205",
+     "qty": 155,
+     "placed_day": 116,
+     "promised_day": 124,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 4,
+     "days_to_promise": 4,
+     "aging_bucket": "due this week"
+    },
+    {
+     "purchase_order": "PO-1083",
+     "supplier": "S1",
+     "item_code": "GM-075",
+     "qty": 28,
+     "placed_day": 119,
+     "promised_day": 134,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 1,
+     "days_to_promise": 14,
+     "aging_bucket": "open"
+    },
+    {
+     "purchase_order": "PO-1084",
+     "supplier": "S2",
+     "item_code": "RL-050",
+     "qty": 749,
+     "placed_day": 119,
+     "promised_day": 129,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 1,
+     "days_to_promise": 9,
+     "aging_bucket": "open"
+    },
+    {
+     "purchase_order": "PO-1085",
+     "supplier": "S5",
+     "item_code": "PE-018",
+     "qty": 35,
+     "placed_day": 119,
+     "promised_day": 129,
+     "confirmed_day": null,
+     "order_type": "normal",
+     "plant_day": 120,
+     "age_working_days": 1,
+     "days_to_promise": 9,
+     "aging_bucket": "open"
+    }
+   ]
+  },
+  "05_supplier_lateness.sql": {
+   "file": "sql/05_supplier_lateness.sql",
+   "rows": 6,
+   "result": [
+    {
+     "supplier": "S3",
+     "supplier_name": "Belting",
+     "deliveries": 8,
+     "late_deliveries": 4,
+     "late_pct": 50.0,
+     "avg_days_late": 2.13,
+     "avg_days_late_when_late": 4.25
+    },
+    {
+     "supplier": "S2",
+     "supplier_name": "Rollers and idlers",
+     "deliveries": 14,
+     "late_deliveries": 5,
+     "late_pct": 35.7,
+     "avg_days_late": 2.0,
+     "avg_days_late_when_late": 5.6
+    },
+    {
+     "supplier": "S6",
+     "supplier_name": "Sheet metal",
+     "deliveries": 14,
+     "late_deliveries": 2,
+     "late_pct": 14.3,
+     "avg_days_late": 1.64,
+     "avg_days_late_when_late": 11.5
+    },
+    {
+     "supplier": "S1",
+     "supplier_name": "Drive components",
+     "deliveries": 11,
+     "late_deliveries": 3,
+     "late_pct": 27.3,
+     "avg_days_late": 1.45,
+     "avg_days_late_when_late": 5.33
+    },
+    {
+     "supplier": "S5",
+     "supplier_name": "Sensors and controls",
+     "deliveries": 11,
+     "late_deliveries": 3,
+     "late_pct": 27.3,
+     "avg_days_late": 0.73,
+     "avg_days_late_when_late": 2.67
+    },
+    {
+     "supplier": "S4",
+     "supplier_name": "Bearings and hardware",
+     "deliveries": 15,
+     "late_deliveries": 3,
+     "late_pct": 20.0,
+     "avg_days_late": 0.4,
+     "avg_days_late_when_late": 2.0
+    }
+   ]
+  },
+  "06_inventory_vs_open_demand.sql": {
+   "file": "sql/06_inventory_vs_open_demand.sql",
+   "rows": 11,
+   "result": [
+    {
+     "item_code": "VF-110",
+     "item_name": "Speed drive, 1.5 kW",
+     "supplier": "S5",
+     "on_hand": 3.0,
+     "open_demand": 6.0,
+     "open_po_qty": 9,
+     "projected_balance": 6.0,
+     "cover_ratio": 2.0
+    },
+    {
+     "item_code": "GM-150",
+     "item_name": "Gearmotor, 1.5 kW",
+     "supplier": "S1",
+     "on_hand": 3.0,
+     "open_demand": 18.0,
+     "open_po_qty": 24,
+     "projected_balance": 9.0,
+     "cover_ratio": 1.5
+    },
+    {
+     "item_code": "GM-075",
+     "item_name": "Gearmotor, 0.75 kW",
+     "supplier": "S1",
+     "on_hand": 1.0,
+     "open_demand": 30.0,
+     "open_po_qty": 56,
+     "projected_balance": 27.0,
+     "cover_ratio": 1.9
+    },
+    {
+     "item_code": "PE-018",
+     "item_name": "Photo-eye sensor",
+     "supplier": "S5",
+     "on_hand": 30.0,
+     "open_demand": 33.0,
+     "open_po_qty": 35,
+     "projected_balance": 32.0,
+     "cover_ratio": 1.97
+    },
+    {
+     "item_code": "RL-089",
+     "item_name": "Head pulley, 89 mm",
+     "supplier": "S2",
+     "on_hand": 57.0,
+     "open_demand": 54.0,
+     "open_po_qty": 44,
+     "projected_balance": 47.0,
+     "cover_ratio": 1.87
+    },
+    {
+     "item_code": "HW-KIT",
+     "item_name": "Fastener kit",
+     "supplier": "S4",
+     "on_hand": 133.0,
+     "open_demand": 75.0,
+     "open_po_qty": 0,
+     "projected_balance": 58.0,
+     "cover_ratio": 1.77
+    },
+    {
+     "item_code": "LG-SET",
+     "item_name": "Leg set",
+     "supplier": "S6",
+     "on_hand": 94.0,
+     "open_demand": 102.0,
+     "open_po_qty": 76,
+     "projected_balance": 68.0,
+     "cover_ratio": 1.67
+    },
+    {
+     "item_code": "SF-300",
+     "item_name": "Side frame, 3 m",
+     "supplier": "S6",
+     "on_hand": 113.0,
+     "open_demand": 126.0,
+     "open_po_qty": 92,
+     "projected_balance": 79.0,
+     "cover_ratio": 1.63
+    },
+    {
+     "item_code": "BR-205",
+     "item_name": "Flange bearing, 25 mm",
+     "supplier": "S4",
+     "on_hand": 198.0,
+     "open_demand": 192.0,
+     "open_po_qty": 155,
+     "projected_balance": 161.0,
+     "cover_ratio": 1.84
+    },
+    {
+     "item_code": "BT-600",
+     "item_name": "PVC belt, 600 mm (m)",
+     "supplier": "S3",
+     "on_hand": 352.0,
+     "open_demand": 297.0,
+     "open_po_qty": 203,
+     "projected_balance": 258.0,
+     "cover_ratio": 1.87
+    },
+    {
+     "item_code": "RL-050",
+     "item_name": "Drive roller, 50 mm",
+     "supplier": "S2",
+     "on_hand": 1243.0,
+     "open_demand": 954.0,
+     "open_po_qty": 749,
+     "projected_balance": 1038.0,
+     "cover_ratio": 2.09
+    }
+   ]
+  }
+ }
+}

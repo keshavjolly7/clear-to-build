@@ -1,6 +1,6 @@
 """Plans a real shortage list from an Excel workbook.
 
-The planning itself is `agent.plan`, unchanged: the same code the benchmark tested. This file only turns the
+The planning itself is `agent.plan`, unchanged: the same deterministic search the benchmark tested. This file only turns the
 workbook into what that code expects, says what looks wrong in plain words, and writes the answer back to Excel.
 It runs on this computer, or inside the web page through Pyodide. It never sends the workbook anywhere.
 """
